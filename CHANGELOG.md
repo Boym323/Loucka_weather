@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-11-28 – Odložený ECharts engine pro podrobný klimatologický atlas
+- ClimateDashboard, YearComparison a AllYearsTemperature již staticky neimportují ECharts runtime; sdílený engine se importuje až při existujícím IntersectionObserver/manual load, paralelně s daty. Před zavřeným expert panelem nevznikají instance SVG; kontrola abortu po importu a optional dispose. Nový unit a Chromium regrese síťového importu a skutečného renderu po otevření. Základní build inventura #218: největší JS 483171 B raw / 163116 B gzip odhad, měřený runtime dopad nového kandidáta zatím neověřen. Navazuje na #220; CI/DEV pending, bez změn API/DB/produkce.
+
 ## 2026-11-28 – Integrace CSS atlasu, provenance, inventury a readiness
 - #215 exact veřejný DEV `f810479` PASS 46187996245, 3/3 slow4G FCP/LCP 2444 ms, desktop/mobil failover PASS; post-merge frontend 46187996290 172/172, CSSOM 19/19. Chrome 46187996235 PASS na předchozím `e729580`, nikoli na `f810479`. #217 unit/frontend 176/176 (46188145295) a Chrome PR gate 4/4 + skutečné video na `e729580` (46188145350); exact push gate zůstává neověřený. #219 LXC config 62/62 (46188498521). #216 a #218 mají společné CI a samostatné výsledky k potvrzení; kombinovaný kandidát zatím neověřen. Bez změn produkce, API dat nebo DB.
 

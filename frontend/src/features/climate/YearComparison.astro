@@ -88,11 +88,7 @@ const beforePrevious=todayYear-2;
   calendarDayExists,yearDays,validDayCount,sharedDayComparison,alignedCalendarDays} from '../../shared/domain/year-comparison';
  import type {ComparisonMetric} from '../../shared/domain/year-comparison';
  import type {HistoryResponse} from '../../shared/domain/weather';
- import * as echarts from 'echarts/core';
- import {LineChart} from 'echarts/charts';
- import {GridComponent,TooltipComponent,LegendComponent} from 'echarts/components';
- import {SVGRenderer} from 'echarts/renderers';
- echarts.use([LineChart,GridComponent,TooltipComponent,LegendComponent,SVGRenderer]);
+ import type {ECharts} from 'echarts/core';
 
  const root=document.querySelector<HTMLElement>('[data-year-comparison]');
  if(root){
@@ -102,8 +98,19 @@ const beforePrevious=todayYear-2;
   const firstSelect=root.querySelector<HTMLSelectElement>('[data-compare-first]')!;
   const secondSelect=root.querySelector<HTMLSelectElement>('[data-compare-second]')!;
   const chartElement=root.querySelector<HTMLElement>('[data-compare-chart]')!;
-  const chart=echarts.init(chartElement,undefined,{renderer:'svg'});
-  const resize=new ResizeObserver(()=>chart.resize());resize.observe(chartElement);
+  let chart:ECharts|undefined;
+  const resize=new ResizeObserver(()=>chart?.resize());resize.observe(chartElement);
+  async function initializeChart(signal:AbortSignal){
+   if(chart)return;
+   try{
+    const {chartEngine}=await import('../../shared/ui/climate-chart-engine');
+    if(signal.aborted||chart)return;
+    chartElement.replaceChildren();
+    chart=chartEngine.init(chartElement,undefined,{renderer:'svg'});
+   }catch{
+    if(!signal.aborted)chartElement.textContent='Graf se nepodařilo načíst. Tabulka a kalendáře zůstávají dostupné.';
+   }
+  }
   let controller:AbortController|undefined;
   const yearMatrixCache=new Map<ComparisonMetric,AnnualMatrix>();
   const annualStatus=root.querySelector<HTMLElement>('[data-annual-status]')!;
@@ -212,6 +219,7 @@ const beforePrevious=todayYear-2;
    missing.textContent='bez platného měření';legend.append(missing);
   };
   function chartRender(){
+   if(!chart)return;
    const color=['#176878','#e19250'];
    const dark=document.documentElement.dataset.theme==='dark';
    const ink=dark?'#c4d8d5':'#4b625e',grid=dark?'#37525a':'#dce7e5';
@@ -341,7 +349,7 @@ const beforePrevious=todayYear-2;
    if(years[0]===years[1]){setStatus('Vyber dva různé roky','warning');return;}
    setStatus('Načítám porovnání…','warning');
    void loadAnnual(metric,signal);
-   const responses=await Promise.allSettled(years.map(y=>sourceFromYear(y,metric,signal)));
+   const [responses]=await Promise.all([Promise.allSettled(years.map(y=>sourceFromYear(y,metric,signal))),initializeChart(signal)]);
    if(signal.aborted)return;
    firstValues=responses[0].status==='fulfilled'?dailyValues(years[0],responses[0].value.points):new Map();
    secondValues=responses[1].status==='fulfilled'?dailyValues(years[1],responses[1].value.points):new Map();
@@ -404,7 +412,7 @@ const beforePrevious=todayYear-2;
   },{rootMargin:'220px'});
   observer.observe(root);
   document.addEventListener('astro:before-swap',()=>{
-   controller?.abort();observer.disconnect();resize.disconnect();chart.dispose();
+   controller?.abort();observer.disconnect();resize.disconnect();chart?.dispose();
    window.removeEventListener('loucka:theme-change',themeChanged);
   },{once:true});
  }

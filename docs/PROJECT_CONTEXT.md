@@ -1,5 +1,7 @@
 # Loučka Weather – kontext pro nový chat a AI agenty
 
+**28. 11. 2026 – lazy klimatologický engine:** tři expert sekce načítají runtime ECharts dynamicky až při zobrazení/explicitním loadu, paralelně s daty; unit + browser kontrola zavřeného a otevřeného atlasu, abort/dispose. #218 baseline 483171 B raw / 163116 B gzip největší chunk. CI/DEV pending, bez datových změn.
+
 **28. 11. 2026 – integrace #216–219:** #215 exact DEV `f810479` PASS 2444 ms, frontend 172/172, CSSOM 19/19; Chrome PASS na předchozím `e729580`. #217 176/176 + 4/4 gate, #219 62/62 LXC fixtures. #216/#218 a kombinovaný CI pending; exact push playback a LXC provozní brány neověřeny. Bez zásahů do DB/produkce.
 
 **28. 11. 2026 – readiness audit LXC:** stricter read-only ready=true + shoda deployment SHA a wildcard listener 3100/3102 IPv4/IPv6; fixture testy, CI pending. Skutečný audit #69 vyžaduje LXC a schválený rollback/firewall/DB ověření; bez provozních změn.
