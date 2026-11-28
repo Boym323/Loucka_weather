@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-11-28 – Integrace CSS atlasu, provenance, inventury a readiness
+- #215 exact veřejný DEV `f810479` PASS 46187996245, 3/3 slow4G FCP/LCP 2444 ms, desktop/mobil failover PASS; post-merge frontend 46187996290 172/172, CSSOM 19/19. Chrome 46187996235 PASS na předchozím `e729580`, nikoli na `f810479`. #217 unit/frontend 176/176 (46188145295) a Chrome PR gate 4/4 + skutečné video na `e729580` (46188145350); exact push gate zůstává neověřený. #219 LXC config 62/62 (46188498521). #216 a #218 mají společné CI a samostatné výsledky k potvrzení; kombinovaný kandidát zatím neověřen. Bez změn produkce, API dat nebo DB.
+
+## 2026-11-28 – Fail-closed čtecí readiness audit LXC
+- `site-readiness-audit.sh` nyní vyžaduje schemaVersion 1 a skutečný boolean `ready=true` lokálně i veřejně, validní deployment SHA na main a shodu lokální/veřejné revize. Nedostupné metadatum a wildcard listener TCP 3100/3102 (IPv4/IPv6) jsou blokace. Fixture testy bez přístupu do LXC; nelze zaměňovat za skutečný provozní audit. Žádný restart, změny firewallu, DB či produkce.
+
+## 2026-11-28 – Inventura frontendových balíčků po buildu
+- Read-only offline report `frontend-build-assets`: velikosti všech JS/CSS `_astro` souborů, raw/gzip odhad, HTML a deduplikované přímé odkazy po trasách, top 10 souborů. Dynamické/transitivní importy nejsou zahrnuty v per-route součtech; nejde o síťové měření. CI artifact + 2 fixture testy, zatím bez rozpočtových limitů a bez tvrzení o úspoře. Bez změn aplikace/API/DB.
+
+## 2026-11-28 – Přesná revize při veřejném Chrome playback
+- Push workflow před přehráním čeká nejvýše 6 min na přesný `github.sha` ve veřejném DEV deployment.json; stará či nesouvisející revize není důkaz. PR/manual zůstávají read-only a reportují stabilní aktuální SHA, kontrola stejné revize po přehrání zůstává. Čtyři deterministické unit testy gate, timeout workflow 12 min. CI a skutečný push gate zatím neověřeny. Bez změn aplikace, API/DB/produkce.
+
 ## 2026-11-28 – CSS vstupní stránky klimatologie
 - Specifická pravidla kapitol, karet a highlights přesunuta do `climate-landing.css` na /klimatologie/; společný hero zachován pro všechny kapitoly. Unit a CSSOM kontrola 19 tras, mobilní rozložení a overflow. První CI 46188079346 odhalil dva testy s odkazem na původní soubor; aktualizováno umístění, všechny původní assertions zachovány. Nový CI/DEV pending. #214 exact DEV `e729580` PASS 46176214846, 3/3 slow4G FCP/LCP 2456 ms, failover PASS; post-merge frontend 46176214859 171/171. #215 CI 46176225432 PASS 172/172, CSSOM 19/19, merge `f810479`; exact DEV pending. Bez změn API/DB/produkce.
 
