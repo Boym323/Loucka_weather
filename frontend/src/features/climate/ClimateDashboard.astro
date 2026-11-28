@@ -97,23 +97,26 @@ const climateSections=[
  });
  import {pragueMidnightIso,qualitySupported} from '../../shared/domain/statistics';
  import {formatValue,chartValue} from '../../shared/domain/metrics';
- import * as echarts from 'echarts/core';
- import {BarChart,LineChart} from 'echarts/charts';
- import {GridComponent,TooltipComponent,LegendComponent} from 'echarts/components';
- import {SVGRenderer} from 'echarts/renderers';
+ import type {ECharts} from 'echarts/core';
  import type {StatisticsResult} from '../../shared/domain/statistics';
- echarts.use([BarChart,LineChart,GridComponent,TooltipComponent,LegendComponent,SVGRenderer]);
  const root=document.querySelector<HTMLElement>('[data-climate-dashboard]')!;
  if(root){
   const yearSelect=root.querySelector<HTMLSelectElement>('[data-climate-year]');
   const overall=root.querySelector<HTMLElement>('[data-climate-status]');
-  const canvas:Record<string,echarts.ECharts>={};
+  const canvas:Record<string,ECharts>={};
   const observer=new ResizeObserver(()=>Object.values(canvas).forEach(chart=>chart.resize()));
-  for(const metric of ['temperature','rain','wind']){
-   const el=root.querySelector<HTMLElement>('[data-chart="'+metric+'"]');
-   if(el){canvas[metric]=echarts.init(el,undefined,{renderer:'svg'});observer.observe(el);}
-   const trend=root.querySelector<HTMLElement>('[data-climate-trend="'+metric+'"]');
-   if(trend){canvas['annual-'+metric]=echarts.init(trend,undefined,{renderer:'svg'});observer.observe(trend);}
+  let chartsInitialized=false;
+  async function initializeCharts(signal:AbortSignal){
+   if(chartsInitialized)return;
+   const {chartEngine}=await import('../../shared/ui/climate-chart-engine');
+   if(signal.aborted||chartsInitialized)return;
+   for(const metric of ['temperature','rain','wind']){
+    const el=root.querySelector<HTMLElement>('[data-chart="'+metric+'"]');
+    if(el&&!canvas[metric]){canvas[metric]=chartEngine.init(el,undefined,{renderer:'svg'});observer.observe(el);}
+    const trend=root.querySelector<HTMLElement>('[data-climate-trend="'+metric+'"]');
+    if(trend&&!canvas['annual-'+metric]){canvas['annual-'+metric]=chartEngine.init(trend,undefined,{renderer:'svg'});observer.observe(trend);}
+   }
+   chartsInitialized=true;
   }
   let controller:AbortController|undefined;
   const months=['Led','Úno','Bře','Dub','Kvě','Čvn','Čvc','Srp','Zář','Říj','Lis','Pro'];
@@ -199,7 +202,7 @@ const climateSections=[
     // One validated JSON response, built by the API from three bounded,
     // original-only WeeWX day-summary reads. Never average monthly means
     // client-side and never zero-fill missing calendar intervals.
-    const data=await getClimateDashboard(year,signal);
+    const [data]=await Promise.all([getClimateDashboard(year,signal),initializeCharts(signal)]);
     if(signal.aborted)return;
     display('[data-summary="temperature"]',data.summary.temperature,1,'°C');
     display('[data-summary="rain"]',data.summary.rain,1,'mm');

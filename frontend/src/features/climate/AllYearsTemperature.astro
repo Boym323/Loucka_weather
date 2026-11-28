@@ -67,11 +67,7 @@ import '../../styles/all-years-temperature.css';
  import {getTemperatureYears} from '../../shared/api/client';
  import {overlayTemperatureYears,monthLabels,hasValidTemperature} from '../../shared/domain/temperature-years';
  import type {TemperatureYears,TemperatureOverlay,TemperatureResolution} from '../../shared/domain/temperature-years';
- import * as echarts from 'echarts/core';
- import {LineChart} from 'echarts/charts';
- import {GridComponent,TooltipComponent} from 'echarts/components';
- import {SVGRenderer} from 'echarts/renderers';
- echarts.use([LineChart,GridComponent,TooltipComponent,SVGRenderer]);
+ import type {ECharts} from 'echarts/core';
 
  const root=document.querySelector<HTMLElement>('[data-all-years-temperature]');
  if(root){
@@ -85,8 +81,8 @@ import '../../styles/all-years-temperature.css';
   const choices=root.querySelector<HTMLElement>('[data-temperature-year-choices]')!;
   const summary=root.querySelector<HTMLElement>('[data-temperature-summary]')!;
   const coverage=root.querySelector<HTMLElement>('[data-temperature-selected-coverage]')!;
-  const chart=echarts.init(plot,undefined,{renderer:'svg'});
-  const resize=new ResizeObserver(()=>chart.resize());resize.observe(plot);
+  let chart:ECharts|undefined;
+  const resize=new ResizeObserver(()=>chart?.resize());resize.observe(plot);
   const abort=new AbortController();
   let loaded:TemperatureYears|undefined;
   let overlay:TemperatureOverlay|undefined;
@@ -138,7 +134,7 @@ import '../../styles/all-years-temperature.css';
    });
   };
   const render=()=>{
-   if(!loaded||!selectedYear)return;
+   if(!chart||!loaded||!selectedYear)return;
    overlay=overlayTemperatureYears(loaded,mode.value as TemperatureResolution);
    const data=overlay,years=data.years;
    const selected=selectedYear;
@@ -244,8 +240,10 @@ import '../../styles/all-years-temperature.css';
    requestStarted=true;
    message('Načítám teploty…','warning');
    try{
-    loaded=await getTemperatureYears(abort.signal);
+    const [data,{chartEngine}]=await Promise.all([getTemperatureYears(abort.signal),import('../../shared/ui/climate-chart-engine')]);
     if(abort.signal.aborted)return;
+    chart=chartEngine.init(plot,undefined,{renderer:'svg'});
+    loaded=data;
     overlay=overlayTemperatureYears(loaded,'daily');
     selectedYear=recentCompletedYears().at(-1)??overlay.years.at(-1)??null;
     visible=new Set(recentCompletedYears());
@@ -300,7 +298,7 @@ import '../../styles/all-years-temperature.css';
   },{rootMargin:'300px'});
   observer.observe(root);
   document.addEventListener('astro:before-swap',()=>{
-   abort.abort();observer.disconnect();resize.disconnect();chart.dispose();
+   abort.abort();observer.disconnect();resize.disconnect();chart?.dispose();
    window.removeEventListener('loucka:theme-change',onTheme);
   },{once:true});
  }

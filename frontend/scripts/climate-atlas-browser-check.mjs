@@ -154,6 +154,8 @@ try{
    const page=await context.newPage();
    await page.addInitScript(mode=>localStorage.setItem('loucka-theme',mode),theme);
    const exceptions=[];
+   const engineRequests=[];
+   page.on('request',req=>{const path=new URL(req.url()).pathname;if(/\/_astro\/.*(?:installSVGRenderer|climate-chart-engine).*\.js$/i.test(path))engineRequests.push(path);});
    page.on('pageerror',e=>exceptions.push(e.message));
    for(const path of routes){
     const response=await page.goto(new URL(path.replace(/^\//,''),origin).href,{
@@ -187,6 +189,8 @@ try{
      assert.equal(await page.locator('.atlas-quick-links a').count(),3);
      const analysis=page.locator('[data-climate-deep-dive]');
      assert.equal(await analysis.evaluate(element=>element.open),false);
+     assert.equal(engineRequests.length,0,'collapsed atlas must not fetch the chart engine');
+     assert.equal(await page.locator('[data-climate-dashboard] [data-chart] svg,[data-compare-chart] svg,[data-temperature-chart] svg').count(),0,'collapsed atlas must not initialize hidden charts');
      await analysis.locator(':scope > summary').click();
      assert.equal(await analysis.evaluate(element=>element.open),true);
      // New read-only batched dashboard must paint from one HTTP response,
@@ -199,6 +203,8 @@ try{
      assert.equal(await page.locator('[data-chart="temperature"] svg').count(),1);
      assert.equal(await page.locator('[data-chart="rain"] svg').count(),1);
      assert.equal(await page.locator('[data-chart="wind"] svg').count(),1);
+     assert.ok(engineRequests.length>0,'chart engine must load on demand');
+     console.log('CLIMATE LAZY ENGINE',viewport.width,theme,'loaded on demand',engineRequests.length);
      assert.equal(await page.locator('[data-chart="rain"]').getAttribute('data-valid-months'),'12');
      await page.locator('[data-climate-year]').selectOption('2024');
      await page.waitForFunction(()=>
