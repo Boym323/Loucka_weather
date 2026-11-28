@@ -1,6 +1,6 @@
 # Loučka Weather – kontext pro nový chat a AI agenty
 
-**28. 11. 2026 – klimatologie CSS:** chapter/highlights pravidla pouze /klimatologie/, hero sdílený; unit + CSSOM 19 tras, CI/DEV pending. #214 exact DEV `e729580` PASS, LCP kandidát 2456 ms, frontend 171/171; #215 172/172 + CSSOM 19/19, merged `f810479`, exact DEV pending. Bez změn dat/produkce.
+**28. 11. 2026 – klimatologie CSS:** chapter/highlights pravidla pouze /klimatologie/, hero sdílený; unit + CSSOM 19 tras; první CI selhal na dvou testech staré cesty CSS, assertions zachovány a cesta opravena; nový CI/DEV pending. #214 exact DEV `e729580` PASS, LCP kandidát 2456 ms, frontend 171/171; #215 172/172 + CSSOM 19/19, merged `f810479`, exact DEV pending. Bez změn dat/produkce.
 
 **28. 11. 2026 – CSS archivu kamery:** komponentový `camera-archive.css`, přesun deklarací časosběru/fotografií včetně mobilních pravidel; unit a CSSOM smoke 19 tras, geometrie na /kamera/. Navazuje na #214, CI/DEV pending, bez změn dat/produkce.
 
