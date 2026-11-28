@@ -1,5 +1,15 @@
 # Loučka Weather – kontext pro nový chat a AI agenty
 
+**28. 11. 2026 – integrace #216–219:** #215 exact DEV `f810479` PASS 2444 ms, frontend 172/172, CSSOM 19/19; Chrome PASS na předchozím `e729580`. #217 176/176 + 4/4 gate, #219 62/62 LXC fixtures. #216/#218 a kombinovaný CI pending; exact push playback a LXC provozní brány neověřeny. Bez zásahů do DB/produkce.
+
+**28. 11. 2026 – readiness audit LXC:** stricter read-only ready=true + shoda deployment SHA a wildcard listener 3100/3102 IPv4/IPv6; fixture testy, CI pending. Skutečný audit #69 vyžaduje LXC a schválený rollback/firewall/DB ověření; bez provozních změn.
+
+**28. 11. 2026 – build asset inventory:** offline raw/gzip odhad JS/CSS a přímých HTML referencí po trasách, artifact 14 dní, 2 fixture testy; nikoli měření přenosu nebo transitivních importů. CI pending. Bez změn aplikace/DB.
+
+**28. 11. 2026 – Chrome playback provenance:** push čeká na přesný SHA (6 min), PR/manual pouze stabilní aktuální SHA, fail-closed, 4 unit testy. CI/push gate pending; žádná změna aplikace, API/DB/produkce.
+
+**28. 11. 2026 – klimatologie CSS:** chapter/highlights pravidla pouze /klimatologie/, hero sdílený; unit + CSSOM 19 tras; první CI selhal na dvou testech staré cesty CSS, assertions zachovány a cesta opravena; nový CI/DEV pending. #214 exact DEV `e729580` PASS, LCP kandidát 2456 ms, frontend 171/171; #215 172/172 + CSSOM 19/19, merged `f810479`, exact DEV pending. Bez změn dat/produkce.
+
 **28. 11. 2026 – CSS archivu kamery:** komponentový `camera-archive.css`, přesun deklarací časosběru/fotografií včetně mobilních pravidel; unit a CSSOM smoke 19 tras, geometrie na /kamera/. Navazuje na #214, CI/DEV pending, bez změn dat/produkce.
 
 **28. 11. 2026 – integrace #212/#213:** oba samostatně 170/170 + Chromium PASS; CSSOM 19/19, tabulka jen /grafy/, 12 repaint kontrol bez GET. Kombinovaný CI/DEV pending; bez změn API/DB/produkce.

@@ -70,6 +70,24 @@ try{
     return {gap:style('.camera-archive-views').gap,selectMinHeight:style('[data-archive-video]').minHeight,
      headingDisplay:style('.camera-mode-heading').display,photoHint:style('.camera-photos-hint').display};
    })(),
+   hasClimateLandingStyles:(()=>{
+    const walk=rules=>Array.from(rules).some(rule=>
+     rule.selectorText==='.climate-atlas .atlas-chapter-heading'&&rule.style?.getPropertyValue('display')==='flex'||
+     !!rule.cssRules&&walk(rule.cssRules));
+    for(const sheet of document.styleSheets){
+     try{if(walk(sheet.cssRules))return true;}catch{}
+    }
+    return false;
+   })(),
+   hasClimateLanding:!!document.querySelector('.atlas-chapter-heading'),
+   climateLandingGeometry:(()=>{
+    const root=document.querySelector('.climate-atlas');
+    if(!root?.querySelector('.atlas-chapter-heading'))return null;
+    const style=selector=>getComputedStyle(root.querySelector(selector));
+    return {heading:style('.atlas-chapter-heading').display,card:style('.climate-atlas-card').display,
+     cardColumns:style('.climate-atlas-card').gridTemplateColumns,cardCount:root.querySelectorAll('.climate-atlas-card').length,
+     overflow:document.documentElement.scrollWidth-innerWidth};
+   })(),
    hasWind:!!document.querySelector('[data-wind-compass]'),
    windToken:document.querySelector('[data-wind-compass]')?
     getComputedStyle(document.querySelector('[data-wind-compass]')).getPropertyValue('--wind-v2-ink').trim():null,
@@ -92,6 +110,14 @@ try{
   assert.equal(result.hasCameraArchive,path==='/kamera/','camera archive component route '+path);
   assert.equal(result.hasCameraArchiveStyles,result.hasCameraArchive,'camera archive CSS/component mismatch '+path);
   if(result.hasCameraArchive)assert.deepEqual(result.cameraArchiveGeometry,{gap:'19px',selectMinHeight:'44px',headingDisplay:'grid',photoHint:'none'},'camera archive mobile geometry');
+  assert.equal(result.hasClimateLanding,path==='/klimatologie/','climate landing DOM '+path);
+  assert.equal(result.hasClimateLandingStyles,result.hasClimateLanding,'climate landing CSS '+path);
+  if(result.hasClimateLanding){
+   assert.equal(result.climateLandingGeometry.heading,'block');
+   assert.equal(result.climateLandingGeometry.card,'grid');
+   assert.equal(result.climateLandingGeometry.cardCount,4);
+   assert.ok(result.climateLandingGeometry.overflow<=2,'climate landing overflow');
+  }
   await page.close();
  }
 }finally{await browser.close();}

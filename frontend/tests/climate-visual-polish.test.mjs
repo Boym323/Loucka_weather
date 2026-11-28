@@ -18,7 +18,7 @@ test('visitor sees atlas chapter choices before historical records',async()=>{
 
 test('failed record API becomes a single honest retryable message',async()=>{
  const source=await read('src/features/climate/ClimateHighlights.astro');
- const styles=await read('src/styles/ui-refinement.css');
+ const styles=await read('src/styles/climate-landing.css');
  assert.match(source,/data-highlights-fallback role="status" hidden/);
  assert.match(source,/data-highlights-retry/);
  assert.match(source,/retry\?\.addEventListener\('click',\(\)=>void load\(true\)\)/);
@@ -29,7 +29,7 @@ test('failed record API becomes a single honest retryable message',async()=>{
 });
 
 test('atlas cards remain readable in all themes, responsive, and keyboard navigable',async()=>{
- const styles=await read('src/styles/ui-refinement.css');
+ const styles=await read('src/styles/climate-landing.css');
  assert.match(styles,/\.climate-atlas \.atlas-chapter-heading/);
  assert.match(styles,/\.climate-atlas \.climate-atlas-card h3/);
  assert.match(styles,/\.climate-atlas \.climate-atlas-card:focus-visible/);

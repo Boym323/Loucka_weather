@@ -3,16 +3,19 @@
  */
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
+import {waitForCameraDeployment} from './camera-deployment-gate.mjs';
 
 const origin='https://dev.pocasi-loucka.eu';
 const deployment=async()=>{
- const response=await fetch(origin+'/deployment.json',{cache:'no-store',signal:AbortSignal.timeout(10000)});
+ const response=await fetch(origin+'/deployment.json?verify='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});
  assert.equal(response.status,200,'DEV deployment unavailable');
  const {commit}=await response.json();
  assert.match(commit,/^[a-f0-9]{40}$/,'invalid DEV revision');
  return commit;
 };
-const before=await deployment();
+// Push evidence must belong to that exact main commit, not the previously deployed revision.
+// PR/manual runs are explicitly unconstrained and still report the stable deployed SHA.
+const before=await waitForCameraDeployment({expected:process.env.LOUCKA_EXPECT_COMMIT||'',readCommit:deployment});
 const browser=await chromium.launch({channel:'chrome',headless:true});
 try{
  const page=await browser.newPage({viewport:{width:1440,height:900}});
