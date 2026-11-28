@@ -52,6 +52,14 @@ jobs:
         run: npm test
       - name: Build static website
         run: npm run build
+      - name: Inventory emitted frontend assets (advisory baseline)
+        run: node scripts/build-asset-inventory.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: frontend-build-assets
+          path: frontend/test-results/build-assets.json
+          retention-days: 14
+          if-no-files-found: error
       - name: Verify responsive layout and legibility in Chromium
         run: |
           npm install --no-save --no-audit --no-fund playwright@1.56.1 axe-core@4.14.0

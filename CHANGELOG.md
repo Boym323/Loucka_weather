@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-11-28 – Inventura frontendových balíčků po buildu
+- Read-only offline report `frontend-build-assets`: velikosti všech JS/CSS `_astro` souborů, raw/gzip odhad, HTML a deduplikované přímé odkazy po trasách, top 10 souborů. Dynamické/transitivní importy nejsou zahrnuty v per-route součtech; nejde o síťové měření. CI artifact + 2 fixture testy, zatím bez rozpočtových limitů a bez tvrzení o úspoře. Bez změn aplikace/API/DB.
+
 ## 2026-11-28 – Komponentové CSS archivu webkamery
 - Pravidla časosběru a archivu fotografií včetně mobilních pravidel přesunuta beze změn deklarací z globálního `ui-refinement.css` do `camera-archive.css`, importovaného pouze v CameraArchive. Obecné kamerové a sdílené styly zůstávají. Nový unit a CSSOM smoke všech 19 tras ověřují absenci mimo /kamera/ a mobilní geometrii. Navazuje na #214; CI/DEV a síťová úspora zatím neověřeny. Bez změn API/DB/produkce.
 
