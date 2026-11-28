@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-11-28 – Přesná revize při veřejném Chrome playback
+- Push workflow před přehráním čeká nejvýše 6 min na přesný `github.sha` ve veřejném DEV deployment.json; stará či nesouvisející revize není důkaz. PR/manual zůstávají read-only a reportují stabilní aktuální SHA, kontrola stejné revize po přehrání zůstává. Čtyři deterministické unit testy gate, timeout workflow 12 min. CI a skutečný push gate zatím neověřeny. Bez změn aplikace, API/DB/produkce.
+
 ## 2026-11-28 – Komponentové CSS archivu webkamery
 - Pravidla časosběru a archivu fotografií včetně mobilních pravidel přesunuta beze změn deklarací z globálního `ui-refinement.css` do `camera-archive.css`, importovaného pouze v CameraArchive. Obecné kamerové a sdílené styly zůstávají. Nový unit a CSSOM smoke všech 19 tras ověřují absenci mimo /kamera/ a mobilní geometrii. Navazuje na #214; CI/DEV a síťová úspora zatím neověřeny. Bez změn API/DB/produkce.
 
