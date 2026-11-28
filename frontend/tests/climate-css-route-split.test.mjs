@@ -29,3 +29,18 @@ test('generic print behavior remains available across pages',async()=>{
  assert.match(a11y,/\.site-header,\.site-footer,\.mobile-dock,\.skip-link\{display:none!important\}/);
  assert.match(a11y,/html,body,\.content,\.wrap\s*\{/);
 });
+
+test('chapter cards and highlights styles are specific to the atlas landing page',async()=>{
+ const layout=await get('src/layouts/BaseLayout.astro');
+ const shared=await get('src/styles/ui-refinement.css');
+ const css=await get('src/styles/climate-landing.css');
+ assert.doesNotMatch(layout,/climate-landing\.css/);
+ assert.doesNotMatch(shared,/\.climate-atlas \.atlas-chapter-heading\s*\{/);
+ assert.match(shared,/\.climate-atlas \.atlas-edition-hero\s*\{/);
+ assert.match(css,/\.climate-atlas \.atlas-chapter-heading\s*\{/);
+ assert.doesNotMatch(css,/\.atlas-edition-hero/);
+ for(const [index,path] of atlasPages.entries()){
+  const page=await get(path);
+  assert.equal(page.includes('styles/climate-landing.css'),index===0,path);
+ }
+});

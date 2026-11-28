@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-11-28 – CSS vstupní stránky klimatologie
+- Specifická pravidla kapitol, karet a highlights přesunuta do `climate-landing.css` na /klimatologie/; společný hero zachován pro všechny kapitoly. Unit a CSSOM kontrola 19 tras, mobilní rozložení a overflow. CI/DEV pending. #214 exact DEV `e729580` PASS 46176214846, 3/3 slow4G FCP/LCP 2456 ms, failover PASS; post-merge frontend 46176214859 171/171. #215 CI 46176225432 PASS 172/172, CSSOM 19/19, merge `f810479`; exact DEV pending. Bez změn API/DB/produkce.
+
 ## 2026-11-28 – Komponentové CSS archivu webkamery
 - Pravidla časosběru a archivu fotografií včetně mobilních pravidel přesunuta beze změn deklarací z globálního `ui-refinement.css` do `camera-archive.css`, importovaného pouze v CameraArchive. Obecné kamerové a sdílené styly zůstávají. Nový unit a CSSOM smoke všech 19 tras ověřují absenci mimo /kamera/ a mobilní geometrii. Navazuje na #214; CI/DEV a síťová úspora zatím neověřeny. Bez změn API/DB/produkce.
 
