@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-11-28 – Fail-closed čtecí readiness audit LXC
+- `site-readiness-audit.sh` nyní vyžaduje schemaVersion 1 a skutečný boolean `ready=true` lokálně i veřejně, validní deployment SHA na main a shodu lokální/veřejné revize. Nedostupné metadatum a wildcard listener TCP 3100/3102 (IPv4/IPv6) jsou blokace. Fixture testy bez přístupu do LXC; nelze zaměňovat za skutečný provozní audit. Žádný restart, změny firewallu, DB či produkce.
+
 ## 2026-11-28 – Komponentové CSS archivu webkamery
 - Pravidla časosběru a archivu fotografií včetně mobilních pravidel přesunuta beze změn deklarací z globálního `ui-refinement.css` do `camera-archive.css`, importovaného pouze v CameraArchive. Obecné kamerové a sdílené styly zůstávají. Nový unit a CSSOM smoke všech 19 tras ověřují absenci mimo /kamera/ a mobilní geometrii. Navazuje na #214; CI/DEV a síťová úspora zatím neověřeny. Bez změn API/DB/produkce.
 

@@ -1,5 +1,7 @@
 # Loučka Weather – kontext pro nový chat a AI agenty
 
+**28. 11. 2026 – readiness audit LXC:** stricter read-only ready=true + shoda deployment SHA a wildcard listener 3100/3102 IPv4/IPv6; fixture testy, CI pending. Skutečný audit #69 vyžaduje LXC a schválený rollback/firewall/DB ověření; bez provozních změn.
+
 **28. 11. 2026 – CSS archivu kamery:** komponentový `camera-archive.css`, přesun deklarací časosběru/fotografií včetně mobilních pravidel; unit a CSSOM smoke 19 tras, geometrie na /kamera/. Navazuje na #214, CI/DEV pending, bez změn dat/produkce.
 
 **28. 11. 2026 – integrace #212/#213:** oba samostatně 170/170 + Chromium PASS; CSSOM 19/19, tabulka jen /grafy/, 12 repaint kontrol bez GET. Kombinovaný CI/DEV pending; bez změn API/DB/produkce.
