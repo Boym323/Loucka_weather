@@ -1,9 +1,9 @@
 <section class="section signal-history" data-signal-history aria-labelledby="signal-history-title">
  <div class="section-heading">
-  <div><span class="eyebrow">Technické grafy · GW3000</span><h3 id="signal-history-title">Historie rádiového signálu</h3></div>
+  <div><span class="eyebrow">Technické grafy · GW3000</span><h3 id="signal-history-title">Historie rádiového signálu a baterií</h3></div>
   <span class="status-chip" data-signal-status role="status">Čeká na zobrazení</span>
  </div>
- <p class="source-note">Průběh všech dostupných archivních kanálů RSSI a kvality příjmu. RSSI může zůstat na poslední známé hodnotě i při výpadku; samo neprokazuje příjem. Jednotky a stupnice diagnostických kanálů zatím nejsou ověřené.</p>
+ <p class="source-note">Průběh všech dostupných archivních kanálů RSSI, kvality příjmu a baterií. RSSI může zůstat na poslední známé hodnotě i při výpadku; samo neprokazuje příjem. Jednotky a stupnice diagnostických kanálů zatím nejsou ověřené.</p>
  <div class="signal-history-controls">
   <label for="signal-history-period">Období
    <select id="signal-history-period" data-signal-period>
@@ -15,11 +15,11 @@
  </div>
  <p class="source-note" data-signal-message aria-live="polite">Grafy se načtou po otevření diagnostiky.</p>
  <div data-signal-groups></div>
- <p class="source-note">Mezera značí chybějící hodnotu nebo nepokrytý čas v archivu; nula je uložená hodnota. Každá skupina používá společnou svislou stupnici. Počet hodnot je počet archivních záznamů, ne počet přijatých rádiových paketů.</p>
+ <p class="source-note">Mezera značí chybějící hodnotu nebo nepokrytý čas v archivu; nula je uložená hodnota. Signálové grafy používají společnou svislou stupnici; baterie mají vlastní stupnici podle typu údaje. Počet hodnot je počet archivních záznamů, ne počet přijatých rádiových paketů.</p>
 </section>
 <script>
  import {getSignalHistory} from '../../shared/api/client';
- import {signalLabels,signalSummary,signalSegments} from '../../shared/domain/signal-history';
+ import {batteryLabels,signalLabels,signalSummary,signalSegments} from '../../shared/domain/signal-history';
  import type {SignalHistory} from '../../shared/domain/signal-history';
  const root=document.querySelector<HTMLElement>('[data-signal-history]');
  if(root){
@@ -30,7 +30,7 @@
   const button=root.querySelector<HTMLButtonElement>('[data-signal-load]');
   const details=root.closest('details');
   const date=new Intl.DateTimeFormat('cs-CZ',{timeZone:'Europe/Prague',day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'});
-  const number=new Intl.NumberFormat('cs-CZ',{maximumFractionDigits:1});
+  const number=new Intl.NumberFormat('cs-CZ',{maximumFractionDigits:2});
   const fmt=(v:number|null)=>v===null?'—':number.format(v);
   const svgNS='http://www.w3.org/2000/svg';
   function svgEl(tag:string,attrs:Record<string,string|number>,text?:string){
@@ -42,11 +42,11 @@
   function render(data:SignalHistory){
    if(!groups)return;
    groups.replaceChildren();
-   for(const kind of ['rssi','sig']){
+   for(const kind of ['rssi','sig','battery']){
     const selected=data.columns.map((column,index)=>({column,index,stats:signalSummary(data.rows,index)}))
-     .filter(c=>c.column.endsWith('_'+kind));
+     .filter(c=>kind==='battery'?Object.hasOwn(batteryLabels,c.column):c.column.endsWith('_'+kind));
     if(!selected.length)continue;
-    const title=document.createElement('h4');title.textContent=kind==='rssi'?'Síla signálu · RSSI':'Kvalita příjmu · signál';groups.append(title);
+    const title=document.createElement('h4');title.textContent=kind==='rssi'?'Síla signálu · RSSI':kind==='sig'?'Kvalita příjmu · signál':'Historie baterií · napětí a stavové hodnoty';groups.append(title);
     const grid=document.createElement('div');grid.className='signal-chart-grid';
     let lo=kind==='rssi'?-110:0,hi=kind==='rssi'?-40:4;
     for(const item of selected){
@@ -57,12 +57,15 @@
      const card=document.createElement('article');card.className='signal-chart-card';
      const heading=document.createElement('h5');heading.textContent=signalLabels[item.column]??item.column;
      card.append(heading);
+     if(kind==='battery'){const note=document.createElement('p');note.className='source-note';note.textContent=batteryLabels[item.column]??'';card.append(note);}
      const current=document.createElement('p');current.className='signal-chart-value';
      current.textContent='Poslední řádek: '+fmt(item.stats.latest);card.append(current);
      const chart=svgEl('svg',{viewBox:'0 0 340 120',role:'img','aria-label':heading.textContent+'; minimum '+fmt(item.stats.min)+', maximum '+fmt(item.stats.max)+', dostupných '+item.stats.count+' z '+data.rows.length+' řádků'});
      const x=(t:number)=>39+(t-data.fromExclusive)/(data.toInclusive-data.fromExclusive)*292;
-     const y=(v:number)=>12+(hi-v)/(hi-lo)*76;
-     for(const value of [hi,(hi+lo)/2,lo]){
+     const low=kind==='battery'?Math.min(0,item.stats.min??0):lo;
+     const high=kind==='battery'?Math.max(1,(item.stats.max??0)*1.1):hi;
+     const y=(v:number)=>12+(high-v)/(high-low)*76;
+     for(const value of [high,(high+low)/2,low]){
       chart.append(svgEl('line',{x1:39,x2:331,y1:y(value),y2:y(value),class:'signal-grid-line'}));
       chart.append(svgEl('text',{x:34,y:y(value)+3,'text-anchor':'end',class:'signal-axis-label'},fmt(value)));
      }
@@ -104,7 +107,7 @@
     if(active.signal.aborted||departed)return;
     if(status)status.textContent='Historie nedostupná';
     if(message)message.textContent='Historii signálu se nepodařilo načíst. Zkus kratší období nebo obnov grafy.';
-   }finally{if(controller===active&&!departed&&button)button.disabled=false;}
+   }finally{if(controller===active){controller=undefined;if(!departed&&button)button.disabled=false;}}
   };
   button?.addEventListener('click',()=>void load());
   period?.addEventListener('change',()=>void load());

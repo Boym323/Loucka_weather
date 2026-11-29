@@ -1,0 +1,151 @@
+<section class="section sensor-analysis" data-sensor-analysis aria-labelledby="sensor-analysis-title">
+ <div class="section-heading"><div><span class="eyebrow">Technická diagnostika · GW3000</span><h3 id="sensor-analysis-title">Dostupnost, výpadky a vliv počasí</h3></div><span class="status-chip" data-analysis-status role="status">Čeká na zobrazení</span></div>
+ <p class="source-note">Dostupnost vyjadřuje čas pokrytý archivní hodnotou, ne garantovanou dostupnost zařízení. WS80 používá měření větru; u ostatních čidel je zdrojem dostupný diagnostický kanál. RSSI může být poslední známý údaj i během výpadku. Kanál bez jediného pozorování není automaticky nefunkční čidlo.</p>
+ <div class="analysis-controls">
+  <label for="analysis-period">Časová osa a korelace <select id="analysis-period" data-analysis-period><option value="24">24 hodin</option><option value="168" selected>7 dní</option><option value="720">30 dní</option></select></label>
+  <button type="button" class="chart-tab" data-analysis-refresh>Obnovit analýzu</button>
+ </div>
+ <p class="source-note" data-analysis-message aria-live="polite">Analýza se načte po otevření diagnostiky.</p>
+ <div data-analysis-content></div>
+</section>
+<script>
+ import {getSensorAnalysis} from '../../shared/api/client';
+ import {sensorNames} from '../../shared/domain/sensor-analysis';
+ import type {SensorAnalysis,SensorCoverage} from '../../shared/domain/sensor-analysis';
+ import {signalLabels} from '../../shared/domain/signal-history';
+ const root=document.querySelector<HTMLElement>('[data-sensor-analysis]');
+ if(root){
+  const details=root.closest('details'),out=root.querySelector<HTMLElement>('[data-analysis-content]');
+  const status=root.querySelector<HTMLElement>('[data-analysis-status]');
+  const message=root.querySelector<HTMLElement>('[data-analysis-message]');
+  const period=root.querySelector<HTMLSelectElement>('[data-analysis-period]');
+  const refresh=root.querySelector<HTMLButtonElement>('[data-analysis-refresh]');
+  const date=new Intl.DateTimeFormat('cs-CZ',{timeZone:'Europe/Prague',day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'});
+  const number=new Intl.NumberFormat('cs-CZ',{maximumFractionDigits:2});
+  const percentage=(seconds:number,hours:number)=>new Intl.NumberFormat('cs-CZ',{style:'percent',maximumFractionDigits:1}).format(seconds/(hours*3600));
+  const stamp=(epoch:number)=>date.format(new Date(epoch*1000));
+  const duration=(seconds:number)=>Math.floor(seconds/3600)+' h '+Math.floor(seconds%3600/60)+' min';
+  function element<K extends keyof HTMLElementTagNameMap>(tag:K,content?:string,className?:string){
+   const e=document.createElement(tag);if(content!==undefined)e.textContent=content;if(className)e.className=className;return e;
+  }
+  function table(headers:string[]){
+   const wrapper=element('div',undefined,'analysis-table-wrap'),t=element('table'),head=element('thead'),r=element('tr'),body=element('tbody');
+   for(const h of headers){const th=element('th',h);th.scope='col';r.append(th);}
+   head.append(r);t.append(head,body);wrapper.append(t);return {wrapper,body};
+  }
+  const label=(s:SensorCoverage)=>s.kind==='measurement'?'Měření větru':s.kind==='signal'?'Kvalita příjmu (telemetrie)':'RSSI (telemetrie)';
+  const ns='http://www.w3.org/2000/svg';
+  function svg(tag:string,attrs:Record<string,string|number>){
+   const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));return e;
+  }
+  function timeline(s:SensorCoverage,hours:number){
+   const g=svg('svg',{viewBox:'0 0 720 32',role:'img','aria-label':(sensorNames[s.id]??s.id)+': dostupné '+percentage(s.availableSeconds,hours)+', chybí '+duration(s.missingSeconds)+', bez archivu nebo kanálu '+duration(s.unknownSeconds)});
+   const w=720/hours;
+   for(let kind=0;kind<3;kind++){
+    const paths:string[]=[];
+    for(let i=0;i<s.bins.length;i++){
+     const b=s.bins[i]!,seconds=b[kind]??0;
+     if(!seconds)continue;
+     const y=b.slice(0,kind).reduce((a,v)=>a+v,0)/3600*32,height=seconds/3600*32;
+     paths.push('M'+(i*w).toFixed(3)+' '+y.toFixed(3)+'h'+w.toFixed(3)+'v'+height.toFixed(3)+'h-'+w.toFixed(3)+'Z');
+    }
+    g.append(svg('path',{d:paths.join(' '),class:['analysis-good','analysis-missing','analysis-unknown'][kind]!}));
+   }
+   return g;
+  }
+  function render(data:SensorAnalysis){
+   if(!out||!period)return;const p=data.periods.find(v=>v.hours===Number(period.value));if(!p)return;
+   out.replaceChildren();
+   out.append(element('h4','Dostupnost jednotlivých čidel'));
+   const availability=table(['Čidlo a zdroj','24 h','7 dní','30 dní']);
+   for(const sensor of p.sensors){
+    const tr=element('tr'),name=element('th',sensorNames[sensor.id]??sensor.id);name.scope='row';
+    name.append(element('small',label(sensor),'analysis-evidence'));tr.append(name);
+    for(const pp of data.periods){
+     const s=pp.sensors.find(x=>x.id===sensor.id)!;
+     const td=element('td',!s.channelAvailable?'—':s.availableSeconds===0?'Bez hodnot':percentage(s.availableSeconds,pp.hours));
+     td.title='Dostupné: '+duration(s.availableSeconds)+'; chybí: '+duration(s.missingSeconds)+'; neznámé: '+duration(s.unknownSeconds);
+     tr.append(td);
+    }availability.body.append(tr);
+   }
+   out.append(availability.wrapper,element('p','Procenta jsou podíl celého období včetně nepokrytého archivu. „Bez hodnot“ nepředstavuje důkaz výpadku nebo instalace čidla.','source-note'));
+   out.append(element('h4','Časová osa archivních výpadků'));
+   const legend=element('div',undefined,'analysis-legend');
+   for(const [k,l] of [['good','Dostupná hodnota'],['missing','Chybějící hodnota'],['unknown','Neznámé / chybí archiv']]){
+    const item=element('span');const swatch=element('i',undefined,'analysis-swatch '+k);swatch.setAttribute('aria-hidden','true');item.append(swatch,document.createTextNode(l!));legend.append(item);
+   }out.append(legend,element('p',stamp(p.fromExclusive)+' – '+stamp(data.toInclusive)+' · každý sloupec = hodinové časové pokrytí, nikoli přesné pořadí uvnitř hodiny.','source-note'));
+   for(const s of p.sensors){
+    const card=element('article',undefined,'analysis-timeline');
+    card.append(element('h5',(sensorNames[s.id]??s.id)+' · '+label(s)),timeline(s,p.hours));
+    card.append(element('p','Dostupné '+percentage(s.availableSeconds,p.hours)+' · chybějící '+duration(s.missingSeconds)+' · neznámé '+duration(s.unknownSeconds),'source-note'));
+    if(s.availableSeconds===0){card.append(element('p','V období není doložena platná hodnota; skutečný stav čidla není známý.','source-note'));}
+    else if(s.recentGaps.length){
+     const d=element('details');d.append(element('summary','Poslední mezery ('+s.recentGaps.length+' z '+s.gapCount+')'));
+     const ul=element('ul');
+     for(const g of s.recentGaps)ul.append(element('li',stamp(g.start)+' – '+stamp(g.end)+' · '+duration(g.end-g.start)+' · '+(g.state==='missing'?'chybějící hodnota':'neznámý stav archivu')));
+     d.append(ul);card.append(d);
+    }out.append(card);
+   }
+   out.append(element('h4','Korelace signálu s teplotou a vlhkostí'));
+   out.append(element('p','Pearsonovo r (−1 až +1) ze současně archivovaných dvojic. Alespoň 30 dvojic a nenulový rozptyl; jinak pomlčka. U WS80 RSSI pouze řádky s měřením větru, u WH31 a WH51 RSSI s dostupným odpovídajícím signálovým kanálem. Ostatní RSSI může být zastaralé. Korelace neprokazuje příčinu a časové řady nejsou nezávislé vzorky.','source-note'));
+   const correlations=table(['Kanál','Teplota: r / n','Vlhkost: r / n']);
+   for(const c of p.correlations){
+    const tr=element('tr'),name=element('th',signalLabels[c.column]??c.column);name.scope='row';tr.append(name);
+    for(const v of [c.temperature,c.humidity]){
+     const td=element('td');
+     td.append(element('span',(v.r===null?'—':number.format(v.r))+' / '+v.n,'analysis-correlation-value'));
+     if(v.r!==null){
+      const bar=element('div',undefined,'analysis-correlation-bar'),mark=element('i',undefined,v.r<0?'negative':'positive');
+      mark.style.width=(Math.abs(v.r)*50)+'%';mark.style.left=(v.r<0?50-Math.abs(v.r)*50:50)+'%';
+      bar.setAttribute('aria-hidden','true');bar.append(mark);td.append(bar);
+     }tr.append(td);
+    }correlations.body.append(tr);
+   }
+   if(!p.correlations.length)out.append(element('p','Žádné dostupné signálové kanály.','source-note'));
+   else out.append(correlations.wrapper);
+  }
+  let controller:AbortController|undefined,snapshot:SensorAnalysis|undefined,departed=false;
+  async function load(){
+   if(departed)return;controller?.abort();const active=new AbortController();controller=active;
+   snapshot=undefined;out?.replaceChildren();if(refresh)refresh.disabled=true;if(status)status.textContent='Načítám';
+   if(message)message.textContent='Načítám společnou 30denní analýzu…';
+   try{
+    const data=await getSensorAnalysis(active.signal);if(active.signal.aborted||departed)return;
+    snapshot=data;render(data);if(status)status.textContent='Archivní analýza';
+    if(message)message.textContent='Vyhodnoceno do '+stamp(data.toInclusive)+' · poslední uzavřený interval s rezervou 5 minut.';
+   }catch{if(!active.signal.aborted&&!departed){if(status)status.textContent='Analýza nedostupná';if(message)message.textContent='Analýzu nelze načíst. Zkus ji obnovit.';}}
+   finally{if(controller===active){controller=undefined;if(refresh&&!departed)refresh.disabled=false;}}
+  }
+  refresh?.addEventListener('click',()=>void load());
+  period?.addEventListener('change',()=>{if(snapshot)render(snapshot);});
+  details?.addEventListener('toggle',()=>{if(details.open&&!snapshot&&!controller)void load();});
+  if(details?.open)void load();
+  document.addEventListener('astro:before-swap',()=>{departed=true;controller?.abort();},{once:true});
+ }
+</script>
+<style is:global>
+ .sensor-analysis{min-width:0}
+ .sensor-analysis .analysis-controls{display:flex;flex-wrap:wrap;align-items:end;gap:.75rem;margin:1rem 0}
+ .sensor-analysis .analysis-controls label{display:grid;gap:.25rem;min-width:0}
+ .sensor-analysis .analysis-table-wrap{overflow-x:auto;max-width:100%;margin:.75rem 0}
+ .sensor-analysis table{width:100%;border-collapse:collapse;font-size:.875rem}
+ .sensor-analysis th,.sensor-analysis td{padding:.55rem .4rem;border-bottom:1px solid color-mix(in srgb,currentColor 18%,transparent);text-align:left;vertical-align:top}
+ .sensor-analysis td{font-variant-numeric:tabular-nums;white-space:nowrap}
+ .sensor-analysis .analysis-evidence{display:block;font-weight:400;font-size:.75rem;white-space:normal}
+ .sensor-analysis .analysis-legend{display:flex;flex-wrap:wrap;gap:.5rem 1rem;font-size:.8rem}
+ .sensor-analysis .analysis-legend span{display:inline-flex;align-items:center;gap:.3rem}
+ .sensor-analysis .analysis-swatch{width:.75rem;height:.75rem;border-radius:.15rem}
+ .sensor-analysis .analysis-good{fill:#258061}.sensor-analysis .analysis-swatch.good{background:#258061}
+ .sensor-analysis .analysis-missing{fill:#c24d45}.sensor-analysis .analysis-swatch.missing{background:#c24d45}
+ .sensor-analysis .analysis-unknown{fill:#89949a}.sensor-analysis .analysis-swatch.unknown{background:#89949a}
+ .sensor-analysis .analysis-timeline{margin:.75rem 0;padding:.6rem 0;border-bottom:1px solid color-mix(in srgb,currentColor 15%,transparent)}
+ .sensor-analysis .analysis-timeline h5{font-size:.95rem;margin:0 0 .35rem}
+ .sensor-analysis .analysis-timeline svg{display:block;width:100%;height:32px}
+ .sensor-analysis .analysis-timeline p{margin:.25rem 0}
+ .sensor-analysis .analysis-timeline ul{font-size:.8rem}
+ .sensor-analysis .analysis-correlation-value{display:block}
+ .sensor-analysis .analysis-correlation-bar{position:relative;height:.35rem;margin:.3rem 0;background:color-mix(in srgb,currentColor 12%,transparent);border-radius:.25rem;overflow:hidden}
+ .sensor-analysis .analysis-correlation-bar::after{content:'';position:absolute;left:50%;height:100%;border-left:1px solid currentColor}
+ .sensor-analysis .analysis-correlation-bar i{position:absolute;height:100%;background:#258061}
+ .sensor-analysis .analysis-correlation-bar i.negative{background:#aa6852}
+</style>

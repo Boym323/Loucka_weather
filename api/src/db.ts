@@ -4,7 +4,9 @@ import {metricNames} from './metrics.js';
 import type {Metric} from './metrics.js';
 import type {ArchiveReader,ArchiveRow,DailySummaryRow} from './store.js';
 import {sensorMetricNames} from './sensor-evidence.js';
-import {signalColumns,signalHistoryLimit} from './signal-history.js';
+import {diagnosticHistoryColumns,signalHistoryLimit} from './signal-history.js';
+import {analysisColumns,analysisRowLimit} from './sensor-analysis.js';
+import {publiclySafeReading} from './units.js';
 
 const required=(key:string):string=>{
  const val=process.env[key];
@@ -162,7 +164,7 @@ export function createMariaDbReader():ArchiveReader{
      const available=await pool.query(`SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS
        WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'archive'`,[schema]) as {name:string}[];
      const known=new Set(available.map(item=>String(item.name)));
-     const selected=signalColumns.filter(c=>known.has(c));
+     const selected=diagnosticHistoryColumns.filter(c=>known.has(c));
      if(!selected.length)return {columns:[],rows:[]};
      const columns=selected.map(c=>'`'+c+'`').join(', ');
      const rows=await pool.query(`SELECT dateTime, \`interval\`, ${columns} FROM ${table}
@@ -172,6 +174,40 @@ export function createMariaDbReader():ArchiveReader{
      return {columns:[...selected],rows:rows.map(row=>({
        dateTime:Number(row.dateTime),interval:Number(row.interval),
        values:selected.map(c=>row[c]??null)
+     }))};
+   },
+   async sensorAnalysisHistory(fromExclusive:number,toInclusive:number){
+     if(!Number.isSafeInteger(fromExclusive)||!Number.isSafeInteger(toInclusive)||
+       toInclusive<=fromExclusive||toInclusive-fromExclusive>30*86400)
+      throw Error('Invalid sensor analysis range');
+     await ensureReadOnly();
+     const available=await pool.query(`SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'archive'`,[schema]) as {name:string}[];
+     const known=new Set(available.map(item=>String(item.name)));
+     const selected=analysisColumns.filter(c=>known.has(c));
+     if(!selected.length)return {columns:[],rows:[]};
+     const columns=selected.map(c=>'`'+c+'`').join(', ');
+     const rows=await pool.query(`SELECT dateTime, usUnits, \`interval\`, ${columns} FROM ${table}
+       WHERE dateTime > ? AND dateTime <= ? ORDER BY dateTime ASC LIMIT ?`,
+       [fromExclusive,toInclusive,analysisRowLimit+1]) as Record<string,number|null>[];
+     if(rows.length>analysisRowLimit)throw Error('Sensor analysis row limit exceeded');
+     return {columns:[...selected],rows:rows.map(row=>({
+      dateTime:Number(row.dateTime),interval:Number(row.interval),
+      values:selected.map(c=>{
+       const v=row[c];
+       if(typeof v!=='number'||!Number.isFinite(v))return null;
+       if(c==='outTemp'||c==='outHumidity'||c==='windSpeed'){
+        const units=Number(row.usUnits);
+        if(![1,16,17].includes(units))return null;
+        const converted=publiclySafeReading(c,v,units,'metricwx',Number(row.dateTime)).value;
+        if(converted===null)return null;
+        if(c==='outTemp'&&(converted< -100||converted>70))return null;
+        if(c==='outHumidity'&&(converted<0||converted>100))return null;
+        if(c==='windSpeed'&&converted<0)return null;
+        return converted;
+       }
+       return v;
+      })
      }))};
    },
    async telemetrySnapshot(asOfEpoch:number){

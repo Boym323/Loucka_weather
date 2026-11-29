@@ -93,7 +93,7 @@ def test_openapi_routes_and_policies():
             "/api/v1/climate/annual-matrix",
             "/api/v1/climate/temperature-years",
               "/api/v1/live","/api/v1/camera/status","/api/v1/readyz","/api/v1/healthz",
-              "/api/v1/diagnostics/signals/history"}
+              "/api/v1/diagnostics/signals/history","/api/v1/diagnostics/sensors/analysis"}
     assert set(O["paths"])==required
     for uri in ("/api/v1/current","/api/v1/history","/api/v1/statistics/daily",
                 "/api/v1/statistics/monthly","/api/v1/statistics/yearly"):

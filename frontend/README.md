@@ -1,5 +1,9 @@
 # Počasí Loučka – testovací Astro frontend
 
+## Rozšířená diagnostika senzorů (29. 11. 2026)
+
+Na `/senzory/` v Signál, baterie a diagnostika: bateriové průběhy, tabulka 24 h / 7 d / 30 d, hodinová časová osa s posledními pěti mezerami, Pearsonova korelace RSSI/signal s venkovní teplotou a vlhkostí. Jeden cached endpoint pro všechny tři intervaly, přepínání bez dalšího requestu. Stavové bateriové kódy nejsou volty a RSSI není důkaz příjmu. Metodika v `docs/SENSOR_ANALYSIS_2026-11-29.md`. CI a DEV ověřit.
+
 ## Technické grafy rádiového signálu (29. 11. 2026)
 
 V `/senzory/` pod Signál, baterie a diagnostika jsou grafy všech dostupných RSSI a signal kanálů GW3000, 6/24/72 hodin nebo 7 dní. Jediný dávkový read-only endpoint `/api/v1/diagnostics/signals/history` se načítá po otevření sekce, s omezením a sdílenou cache. Surová diagnostika není důkaz online stavu, NULL se nepřevádí na nulu a mezery se nespojují. GW1000 vyžaduje zvlášť ověřený SELECT-only zdroj; žádná změna grantů. CI/DEV ověřit samostatně.

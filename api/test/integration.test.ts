@@ -16,7 +16,7 @@ test('synthetic WeeWX archive on ephemeral MariaDB, SELECT-only adapter and time
    user:'root',password:'root',connectionLimit:1});
  t.after(async()=>{await admin.end();});
  await admin.query('CREATE DATABASE IF NOT EXISTS `weewx_api_ci_fixture`');
- const columns=[...metricNames,'soilMoist1'].map(x=>'`'+x+'` DOUBLE NULL').join(', ');
+ const columns=[...metricNames,'soilMoist1','ws80_rssi','ws80_sig','ws80_batt'].map(x=>'`'+x+'` DOUBLE NULL').join(', ');
  await admin.query(`CREATE TABLE IF NOT EXISTS \`weewx_api_ci_fixture\`.\`archive\` (
   dateTime INT PRIMARY KEY, usUnits INT NOT NULL, \`interval\` INT NOT NULL, ${columns}
  )`);
@@ -30,6 +30,7 @@ test('synthetic WeeWX archive on ephemeral MariaDB, SELECT-only adapter and time
    (dateTime,usUnits,\`interval\`,outTemp,rain,windSpeed,barometer)
    VALUES (?,?,5,?,?,?,?)`,[time,units,temp,rain,wind,1013.25]);
  }
+ await admin.query('UPDATE `weewx_api_ci_fixture`.`archive` SET ws80_rssi=-96, ws80_sig=0, ws80_batt=3.28 WHERE dateTime=1793519700');
  await admin.query("CREATE USER IF NOT EXISTS 'ci_reader'@'%' IDENTIFIED BY 'ci_pwd_fixture'");
  await admin.query("GRANT SELECT ON `weewx_api_ci_fixture`.* TO 'ci_reader'@'%'");
  process.env.WEATHER_STAGING_ENABLED='YES';
@@ -61,6 +62,15 @@ test('synthetic WeeWX archive on ephemeral MariaDB, SELECT-only adapter and time
  assert.equal(history.statusCode,200,history.body);
  assert.equal(history.json().points.filter((x:any)=>x.source==='weewx_archive').length,2);
  assert.equal(history.json().points.at(-1).value,13);
+ const diagnostics=await app.inject('/api/v1/diagnostics/signals/history?hours=24');
+ assert.equal(diagnostics.statusCode,200,diagnostics.body);
+ const batteryIndex=diagnostics.json().columns.indexOf('ws80_batt');
+ assert.ok(batteryIndex>=0);
+ assert.equal(diagnostics.json().rows.find((r:any)=>r.dateTime===1793519700).values[batteryIndex],3.28);
+ const analysis=await app.inject('/api/v1/diagnostics/sensors/analysis');
+ assert.equal(analysis.statusCode,200,analysis.body);
+ assert.equal(analysis.json().periods.length,3);
+ assert.equal(analysis.json().periods[0].sensors[0].availableSeconds,900);
  // A writer/root account must be refused even though runtime SQL contains SELECTs only.
  process.env.WEATHER_DB_USER='root';
  process.env.WEATHER_DB_PASSWORD='root';

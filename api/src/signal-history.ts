@@ -4,6 +4,8 @@ import type {ArchiveReader,SignalHistorySnapshot} from './store.js';
 import {bad,conditional} from './http-contract.js';
 
 export const signalColumns=["ws80_rssi","wh26_rssi","wh31_ch1_rssi","wh40_rssi","wh41_ch1_rssi","wh51_ch1_rssi","wh57_rssi","ws80_sig","wh31_ch1_sig","wh31_ch2_sig","wh51_ch1_sig"] as const;
+export const batteryColumns=["ws80_batt","soilMoistBatt1","pm25_Batt1","lightning_Batt","batteryStatus1","batteryStatus2"] as const;
+export const diagnosticHistoryColumns=[...signalColumns,...batteryColumns] as const;
 export const signalHistoryLimit=2500;
 const periods=[6,24,72,168] as const;
 type SignalResponse=SignalHistorySnapshot & {
@@ -12,8 +14,8 @@ type SignalResponse=SignalHistorySnapshot & {
 };
 function validate(snapshot:SignalHistorySnapshot,from:number,to:number):void{
  if(!Array.isArray(snapshot.columns)||!Array.isArray(snapshot.rows)||
-    snapshot.columns.length>signalColumns.length||new Set(snapshot.columns).size!==snapshot.columns.length||
-    snapshot.columns.some(c=>!(signalColumns as readonly string[]).includes(c))||
+    snapshot.columns.length>diagnosticHistoryColumns.length||new Set(snapshot.columns).size!==snapshot.columns.length||
+    snapshot.columns.some(c=>!(diagnosticHistoryColumns as readonly string[]).includes(c))||
     snapshot.rows.length>signalHistoryLimit||(!snapshot.columns.length&&snapshot.rows.length))
   throw Error('Invalid signal history shape');
  let previous=from;
