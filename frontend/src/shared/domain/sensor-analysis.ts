@@ -1,6 +1,6 @@
 export const sensorNames:Record<string,string>={ws80:'WS80',wh26:'WH26',wh31_ch1:'WH31 · kanál 1',
  wh31_ch2:'WH31 · kanál 2',wh40:'WH40',wh41_ch1:'WH41 · kanál 1',wh51_ch1:'WH51 · kanál 1',wh57:'WH57'};
-import {signalLabels} from './signal-history';
+import {signalLabels} from './signal-history.ts';
 type Pair={n:number;r:number|null};
 export type SensorCoverage={id:string;column:string;kind:'measurement'|'signal'|'rssi';channelAvailable:boolean;
  availableSeconds:number;missingSeconds:number;unknownSeconds:number;
