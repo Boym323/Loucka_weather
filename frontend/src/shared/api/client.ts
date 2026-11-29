@@ -214,3 +214,10 @@ export async function getTemperatureYears(signal?:AbortSignal):
   throw new Error('Neplatný formát souhrnného teplotního archivu');
  return raw as import('../domain/temperature-years').TemperatureYears;
 }
+
+/** Technical telemetry, one bounded request for all available receiver channels. */
+export async function getSignalHistory(hours:number,signal?:AbortSignal){
+ if(![6,24,72,168].includes(hours))throw Error('Neplatné období signálu');
+ const {parseSignalHistory}=await import('../domain/signal-history');
+ return parseSignalHistory(await request('/api/v1/diagnostics/signals/history?hours='+hours,signal),hours);
+}

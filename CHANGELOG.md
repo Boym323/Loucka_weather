@@ -1094,3 +1094,7 @@ Vizuální a funkční shoda všech stránek s předlohou, mobilní kontrola, v�
 
 - Recorded read-only LXC/web/API/timer/camera audit and safe cache/journal cleanup in `docs/FINAL_STORAGE_AUDIT_2026-11-29.md`.
 - No production measurements, WeeWX or MariaDB values/schemas/grants changed. Durable NAS archival, DB import of quarantined decisions and artifact retention remain pending explicit infrastructure/schema/policy prerequisites.
+
+## 2026-11-29 — Historie rádiového signálu čidel
+
+- DEV: technické grafy v diagnostice na `/senzory/`, 6/24/72/168 hodin, sedm RSSI a čtyři signal kanály dle dostupnosti původního archivu. Jedna omezená dávka a sdílená cache, mezery/NULL a nuly zachovány. Jednotky prozatím raw; GW1000 nebyl připojen bez ověřených oprávnění. CI a skutečné nasazení ověřit samostatně. Bez změn DB/produkce.

@@ -1,5 +1,9 @@
 # Počasí Loučka – testovací Astro frontend
 
+## Technické grafy rádiového signálu (29. 11. 2026)
+
+V `/senzory/` pod Signál, baterie a diagnostika jsou grafy všech dostupných RSSI a signal kanálů GW3000, 6/24/72 hodin nebo 7 dní. Jediný dávkový read-only endpoint `/api/v1/diagnostics/signals/history` se načítá po otevření sekce, s omezením a sdílenou cache. Surová diagnostika není důkaz online stavu, NULL se nepřevádí na nulu a mezery se nespojují. GW1000 vyžaduje zvlášť ověřený SELECT-only zdroj; žádná změna grantů. CI/DEV ověřit samostatně.
+
 ## Atlas – dostupnost historické vlhkosti (12. 11. 2026)
 
 V kapitole Trendy (`/klimatologie/trendy/#vlhkost-archiv`) lze vybrat dokončený rok od 2009 a načíst dvanáct měsíčních přehledů původní RH. Rozlišují dostupný denní souhrn, chybějící den a podezřelý/neplatný souhrn; nevyjadřují počet surových 5min měření. Samostatné časové pokrytí z `annual-matrix` může být nezjištěné. Rok 2022 připomíná známé výpadky a dubnové zamrzlé čidlo. Všechny dotazy používají pouze `dataset=original`, začínají až po stisku tlačítka a nepřidávají API. Žádné privátní odhady nejsou zveřejněny. Nové unit a browser testy; metodika v `docs/ATLAS_HUMIDITY_COVERAGE_2026-11-12.md`. Stav skutečného dev nasazení ověřit samostatně.
