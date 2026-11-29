@@ -21,6 +21,57 @@ servers:
     description: Same-origin reverse proxy
 security: []
 paths:
+  /api/v1/diagnostics/signals/history:
+    get:
+      operationId: getSignalHistory
+      summary: Bounded raw GW3000 receiver telemetry history
+      description: Fixed allowlisted columns, shared cache, original archive only. NULL is not zero; RSSI is not proof of reception. Signal scales and units remain provisional.
+      parameters:
+        - $ref: '#/components/parameters/IfNoneMatch'
+        - name: hours
+          in: query
+          required: false
+          schema: { type: string, enum: ['6', '24', '72', '168'], default: '24' }
+      responses:
+        '200':
+          description: Original raw telemetry, interval-end timestamps in UTC epoch seconds. Values use the column order.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [schemaVersion, source, receiver, unit, hours, fromExclusive, toInclusive, columns, rows]
+                properties:
+                  schemaVersion: { const: '1' }
+                  source: { const: weewx_archive }
+                  receiver: { const: GW3000 }
+                  unit: { const: raw }
+                  hours: { type: integer, enum: [6, 24, 72, 168] }
+                  fromExclusive: { type: integer }
+                  toInclusive: { type: integer }
+                  columns:
+                    type: array
+                    maxItems: 11
+                    uniqueItems: true
+                    items: { type: string, enum: [ws80_rssi, wh26_rssi, wh31_ch1_rssi, wh40_rssi, wh41_ch1_rssi, wh51_ch1_rssi, wh57_rssi, ws80_sig, wh31_ch1_sig, wh31_ch2_sig, wh51_ch1_sig] }
+                  rows:
+                    type: array
+                    maxItems: 2500
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [dateTime, interval, values]
+                      properties:
+                        dateTime: { type: integer }
+                        interval: { type: integer, minimum: 1, maximum: 120 }
+                        values:
+                          type: array
+                          maxItems: 11
+                          items: { type: [number, 'null'] }
+        '304': { $ref: '#/components/responses/NotModified' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/TooMany' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/v1/station:
     get:
       operationId: getStation

@@ -1,0 +1,132 @@
+<section class="section signal-history" data-signal-history aria-labelledby="signal-history-title">
+ <div class="section-heading">
+  <div><span class="eyebrow">Technické grafy · GW3000</span><h3 id="signal-history-title">Historie rádiového signálu</h3></div>
+  <span class="status-chip" data-signal-status role="status">Čeká na zobrazení</span>
+ </div>
+ <p class="source-note">Průběh všech dostupných archivních kanálů RSSI a kvality příjmu. RSSI může zůstat na poslední známé hodnotě i při výpadku; samo neprokazuje příjem. Jednotky a stupnice diagnostických kanálů zatím nejsou ověřené.</p>
+ <div class="signal-history-controls">
+  <label for="signal-history-period">Období
+   <select id="signal-history-period" data-signal-period>
+    <option value="6">6 hodin</option><option value="24" selected>24 hodin</option>
+    <option value="72">3 dny</option><option value="168">7 dní</option>
+   </select>
+  </label>
+  <button class="chart-tab" type="button" data-signal-load>Načíst / obnovit grafy</button>
+ </div>
+ <p class="source-note" data-signal-message aria-live="polite">Grafy se načtou po otevření diagnostiky.</p>
+ <div data-signal-groups></div>
+ <p class="source-note">Mezera značí chybějící hodnotu nebo nepokrytý čas v archivu; nula je uložená hodnota. Každá skupina používá společnou svislou stupnici. Počet hodnot je počet archivních záznamů, ne počet přijatých rádiových paketů.</p>
+</section>
+<script>
+ import {getSignalHistory} from '../../shared/api/client';
+ import {signalLabels,signalSummary,signalSegments} from '../../shared/domain/signal-history';
+ import type {SignalHistory} from '../../shared/domain/signal-history';
+ const root=document.querySelector<HTMLElement>('[data-signal-history]');
+ if(root){
+  const groups=root.querySelector<HTMLElement>('[data-signal-groups]');
+  const status=root.querySelector<HTMLElement>('[data-signal-status]');
+  const message=root.querySelector<HTMLElement>('[data-signal-message]');
+  const period=root.querySelector<HTMLSelectElement>('[data-signal-period]');
+  const button=root.querySelector<HTMLButtonElement>('[data-signal-load]');
+  const details=root.closest('details');
+  const date=new Intl.DateTimeFormat('cs-CZ',{timeZone:'Europe/Prague',day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'});
+  const number=new Intl.NumberFormat('cs-CZ',{maximumFractionDigits:1});
+  const fmt=(v:number|null)=>v===null?'—':number.format(v);
+  const svgNS='http://www.w3.org/2000/svg';
+  function svgEl(tag:string,attrs:Record<string,string|number>,text?:string){
+   const el=document.createElementNS(svgNS,tag);
+   for(const [key,value] of Object.entries(attrs))el.setAttribute(key,String(value));
+   if(text!==undefined)el.textContent=text;
+   return el;
+  }
+  function render(data:SignalHistory){
+   if(!groups)return;
+   groups.replaceChildren();
+   for(const kind of ['rssi','sig']){
+    const selected=data.columns.map((column,index)=>({column,index,stats:signalSummary(data.rows,index)}))
+     .filter(c=>c.column.endsWith('_'+kind));
+    if(!selected.length)continue;
+    const title=document.createElement('h4');title.textContent=kind==='rssi'?'Síla signálu · RSSI':'Kvalita příjmu · signál';groups.append(title);
+    const grid=document.createElement('div');grid.className='signal-chart-grid';
+    let lo=kind==='rssi'?-110:0,hi=kind==='rssi'?-40:4;
+    for(const item of selected){
+     if(item.stats.min!==null)lo=Math.min(lo,Math.floor(item.stats.min));
+     if(item.stats.max!==null)hi=Math.max(hi,Math.ceil(item.stats.max));
+    }
+    for(const item of selected){
+     const card=document.createElement('article');card.className='signal-chart-card';
+     const heading=document.createElement('h5');heading.textContent=signalLabels[item.column]??item.column;
+     card.append(heading);
+     const current=document.createElement('p');current.className='signal-chart-value';
+     current.textContent='Poslední řádek: '+fmt(item.stats.latest);card.append(current);
+     const chart=svgEl('svg',{viewBox:'0 0 340 120',role:'img','aria-label':heading.textContent+'; minimum '+fmt(item.stats.min)+', maximum '+fmt(item.stats.max)+', dostupných '+item.stats.count+' z '+data.rows.length+' řádků'});
+     const x=(t:number)=>39+(t-data.fromExclusive)/(data.toInclusive-data.fromExclusive)*292;
+     const y=(v:number)=>12+(hi-v)/(hi-lo)*76;
+     for(const value of [hi,(hi+lo)/2,lo]){
+      chart.append(svgEl('line',{x1:39,x2:331,y1:y(value),y2:y(value),class:'signal-grid-line'}));
+      chart.append(svgEl('text',{x:34,y:y(value)+3,'text-anchor':'end',class:'signal-axis-label'},fmt(value)));
+     }
+     for(const segment of signalSegments(data.rows,item.index)){
+      const path=segment.map(([t,v],i)=>(i?'L':'M')+x(t).toFixed(2)+' '+y(v).toFixed(2)).join(' ');
+      if(segment.length===1){
+       const point=segment[0]!;
+       chart.append(svgEl('circle',{cx:x(point[0]),cy:y(point[1]),r:2,class:'signal-dot'}));
+      }else chart.append(svgEl('path',{d:path,class:'signal-line'}));
+     }
+     chart.append(svgEl('text',{x:39,y:105,class:'signal-axis-label'},date.format(new Date(data.fromExclusive*1000))));
+     chart.append(svgEl('text',{x:331,y:105,'text-anchor':'end',class:'signal-axis-label'},date.format(new Date(data.toInclusive*1000))));
+     card.append(chart);
+     const summary=document.createElement('p');summary.className='source-note';
+     summary.textContent='Min '+fmt(item.stats.min)+' · Max '+fmt(item.stats.max)+' · '+item.stats.count+'/'+data.rows.length+' hodnot';
+     card.append(summary);
+     const stamp=document.createElement('p');stamp.className='source-note';
+     stamp.textContent=item.stats.lastAt===null?'Bez archivované hodnoty v období':'Poslední platná číselná hodnota: '+fmt(item.stats.last)+' · '+date.format(new Date(item.stats.lastAt*1000));
+     card.append(stamp);grid.append(card);
+    }
+    groups.append(grid);
+   }
+  }
+  let controller:AbortController|undefined,loaded=false,departed=false;
+  const load=async()=>{
+   if(!period||!groups||departed)return;
+   controller?.abort();const active=new AbortController();controller=active;loaded=false;
+   groups.replaceChildren();
+   if(status)status.textContent='Načítám';
+   if(message)message.textContent='Načítám společnou časovou řadu…';
+   if(button)button.disabled=true;
+   try{
+    const data=await getSignalHistory(Number(period.value),active.signal);
+    if(active.signal.aborted||departed)return;
+    render(data);loaded=true;
+    if(status)status.textContent=data.columns.length+' kanálů';
+    if(message)message.textContent=data.rows.length?data.rows.length+' archivních řádků · místní čas · konec intervalu':'V tomto období nejsou dostupné archivní záznamy.';
+   }catch{
+    if(active.signal.aborted||departed)return;
+    if(status)status.textContent='Historie nedostupná';
+    if(message)message.textContent='Historii signálu se nepodařilo načíst. Zkus kratší období nebo obnov grafy.';
+   }finally{if(controller===active&&!departed&&button)button.disabled=false;}
+  };
+  button?.addEventListener('click',()=>void load());
+  period?.addEventListener('change',()=>void load());
+  details?.addEventListener('toggle',()=>{if(details.open&&!loaded&&!controller)void load();});
+  if(details?.open)void load();
+  document.addEventListener('astro:before-swap',()=>{departed=true;controller?.abort();},{once:true});
+ }
+</script>
+<style is:global>
+ .signal-history .signal-history-controls{display:flex;flex-wrap:wrap;gap:.75rem;align-items:end;margin:1rem 0}
+ .signal-history .signal-history-controls label{display:grid;gap:.25rem}
+ .signal-history .signal-chart-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:1rem 0 1.5rem}
+ .signal-history .signal-chart-card{min-width:0;border:1px solid currentColor;border-color:color-mix(in srgb,currentColor 20%,transparent);border-radius:.65rem;padding:.75rem}
+ .signal-history .signal-chart-card h5{font-size:1rem;margin:0 0 .35rem}
+ .signal-history .signal-chart-card p{margin:.3rem 0;overflow-wrap:anywhere}
+ .signal-history .signal-chart-value{font-weight:600}
+ .signal-history .signal-chart-card svg{display:block;width:100%;height:auto}
+ .signal-history .signal-grid-line{stroke:currentColor;opacity:.18;stroke-width:1}
+ .signal-history .signal-axis-label{fill:currentColor;font-size:10px}
+ .signal-history .signal-line{stroke:#277c8b;stroke-width:1.65;fill:none;stroke-linecap:round;stroke-linejoin:round}
+ .signal-history .signal-dot{fill:#277c8b}
+ [data-theme="dark"] .signal-history .signal-line{stroke:#8dd5c9}
+ [data-theme="dark"] .signal-history .signal-dot{fill:#8dd5c9}
+ @media(max-width:650px){.signal-history .signal-chart-grid{grid-template-columns:minmax(0,1fr);gap:.75rem}}
+</style>

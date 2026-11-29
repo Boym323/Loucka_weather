@@ -9,6 +9,8 @@ export type DailySummaryRow={dateTime:number;usUnits:number;min:number|null;mint
   maxtime:number|null;sum:number|null;count:number|null;wsum:number|null;sumtime:number|null;
   xsum?:number|null;ysum?:number|null;dirsumtime?:number|null;max_dir?:number|null};
 export type TelemetryReading={column:string;dateTime:number;value:number};
+export type SignalHistoryRow={dateTime:number;interval:number;values:(number|null)[]};
+export type SignalHistorySnapshot={columns:string[];rows:SignalHistoryRow[]};
 export type SensorPresence={metric:string;count:number;lastObservedAt:number|null};
 export type SolarYear={records:number;validRecords:number;validMinutes:number;energyKwhM2:number|null};
 export interface ArchiveReader {
@@ -19,6 +21,7 @@ export interface ArchiveReader {
   archiveWindow?(fromInclusive:number,toInclusive:number,limit:number):Promise<ArchiveRow[]>;
   archiveAfter?(afterExclusive:number,toInclusive:number,limit:number):Promise<ArchiveRow[]>;
   telemetrySnapshot?(asOfEpoch:number):Promise<TelemetryReading[]>;
+  signalHistory?(fromExclusive:number,toInclusive:number):Promise<SignalHistorySnapshot>;
   sensorPresence?(fromExclusive:number,toInclusive:number):Promise<SensorPresence[]>;
   solarYear?(startExclusive:number,endInclusive:number):Promise<SolarYear>;
   ping():Promise<void>;

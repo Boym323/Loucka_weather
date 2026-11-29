@@ -12,6 +12,7 @@ import {registerClimateRoutes} from './climate-routes.js';
 import {registerStationRoutes} from './station-routes.js';
 import {registerStatisticsRoutes} from './statistics-routes.js';
 import {registerHistoryRoute} from './history-route.js';
+import {registerSignalHistory} from './signal-history.js';
 
 export function buildApp(reader:ArchiveReader,now:()=>Date=()=>new Date(),liveHub?:LiveHub,
  sourceFiles:ExtraSourceFiles={},devRhPreview?:DevRhPreview){
@@ -31,6 +32,7 @@ export function buildApp(reader:ArchiveReader,now:()=>Date=()=>new Date(),liveHu
  registerObservationRoutes(app,reader,now,liveHub);
  registerHistoryRoute(app,reader,liveHub);
  registerExtras(app,reader,sourceFiles);
+ registerSignalHistory(app,reader,now);
  registerDevRhPreview(app,reader,devRhPreview);
  return app;
 }

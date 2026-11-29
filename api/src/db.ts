@@ -4,6 +4,7 @@ import {metricNames} from './metrics.js';
 import type {Metric} from './metrics.js';
 import type {ArchiveReader,ArchiveRow,DailySummaryRow} from './store.js';
 import {sensorMetricNames} from './sensor-evidence.js';
+import {signalColumns,signalHistoryLimit} from './signal-history.js';
 
 const required=(key:string):string=>{
  const val=process.env[key];
@@ -152,6 +153,26 @@ export function createMariaDbReader():ArchiveReader{
       metric,count:Number(row['c'+index]??0),
       lastObservedAt:row['t'+index]===null||row['t'+index]===undefined?null:Number(row['t'+index])
      }));
+   },
+   async signalHistory(fromExclusive:number,toInclusive:number){
+     if(!Number.isSafeInteger(fromExclusive)||!Number.isSafeInteger(toInclusive)||
+       toInclusive<=fromExclusive||toInclusive-fromExclusive>168*3600)
+      throw new Error('Invalid signal history range');
+     await ensureReadOnly();
+     const available=await pool.query(`SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'archive'`,[schema]) as {name:string}[];
+     const known=new Set(available.map(item=>String(item.name)));
+     const selected=signalColumns.filter(c=>known.has(c));
+     if(!selected.length)return {columns:[],rows:[]};
+     const columns=selected.map(c=>'`'+c+'`').join(', ');
+     const rows=await pool.query(`SELECT dateTime, \`interval\`, ${columns} FROM ${table}
+       WHERE dateTime > ? AND dateTime <= ? ORDER BY dateTime ASC LIMIT ?`,
+       [fromExclusive,toInclusive,signalHistoryLimit+1]) as Record<string,number|null>[];
+     if(rows.length>signalHistoryLimit)throw new Error('Signal history exceeds bounded row limit');
+     return {columns:[...selected],rows:rows.map(row=>({
+       dateTime:Number(row.dateTime),interval:Number(row.interval),
+       values:selected.map(c=>row[c]??null)
+     }))};
    },
    async telemetrySnapshot(asOfEpoch:number){
      await ensureReadOnly();

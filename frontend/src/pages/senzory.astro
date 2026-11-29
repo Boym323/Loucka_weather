@@ -3,6 +3,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import SensorChannels from '../features/sensors/SensorChannels.astro';
 import AuditedSensorRegistry from '../features/sensors/AuditedSensorRegistry.astro';
 import SensorDiagnostics from '../features/sensors/SensorDiagnostics.astro';
+import SignalHistory from '../features/sensors/SignalHistory.astro';
 import ChannelAvailability from '../features/sensors/ChannelAvailability.astro';
 ---
 <BaseLayout title="Senzory">
@@ -31,9 +32,10 @@ import ChannelAvailability from '../features/sensors/ChannelAvailability.astro';
    <summary><span><strong>Signál, baterie a diagnostika</strong><small>Podrobné údaje o stavu čidel</small></span><span class="sensor-expand-indicator" aria-hidden="true">⌄</span></summary>
    <div class="sensor-advanced-content">
     <SensorDiagnostics />
+    <SignalHistory />
     <section class="sensor-diagnostics-note" aria-labelledby="sensor-monitoring-title">
      <h3 id="sensor-monitoring-title">Historie diagnostických událostí</h3>
-     <p>Samostatný diagnostický protokol zatím není součástí archivu WeeWX. Nezobrazujeme smyšlená upozornění ani historii výpadků.</p>
+     <p>Grafy výše ukazují archivní telemetrii a chybějící hodnoty, nikoli nezávislý protokol výpadků nebo počet přijatých paketů.</p>
     </section>
    </div>
   </details>
