@@ -1090,3 +1090,7 @@ Průběžný záznam změn projektu Počasí Loučka. Data jsou uvedena v místn
 ### Otevřené
 
 Vizuální a funkční shoda všech stránek s předlohou, mobilní kontrola, víceřadové a dlouhodobé grafy, denní statistiky v API, ověření DB oprávnění, dostupnost a aktualizace kamery, radar, výstrahy, předpověď, registr senzorů a ověření informace o nasazené verzi. Viz [stav frontendu](frontend/README.md).
+# 2026-11-29 — Storage and audit inventory
+
+- Recorded read-only LXC/web/API/timer/camera audit and safe cache/journal cleanup in `docs/FINAL_STORAGE_AUDIT_2026-11-29.md`.
+- No production measurements, WeeWX or MariaDB values/schemas/grants changed. Durable NAS archival, DB import of quarantined decisions and artifact retention remain pending explicit infrastructure/schema/policy prerequisites.
