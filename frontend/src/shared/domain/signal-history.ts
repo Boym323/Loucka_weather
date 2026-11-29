@@ -4,7 +4,17 @@ export const signalLabels:Record<string,string>={
  wh40_rssi:'WH40 · RSSI',wh41_ch1_rssi:'WH41 · kanál 1 · RSSI',
  wh51_ch1_rssi:'WH51 · kanál 1 · RSSI',wh57_rssi:'WH57 · RSSI',
  ws80_sig:'WS80 · kvalita příjmu',wh31_ch1_sig:'WH31 · kanál 1 · kvalita příjmu',
- wh31_ch2_sig:'WH31 · kanál 2 · kvalita příjmu',wh51_ch1_sig:'WH51 · kanál 1 · kvalita příjmu'
+ wh31_ch2_sig:'WH31 · kanál 2 · kvalita příjmu',wh51_ch1_sig:'WH51 · kanál 1 · kvalita příjmu',
+ ws80_batt:'WS80 · baterie',soilMoistBatt1:'Půdní čidlo · baterie',pm25_Batt1:'PM2,5 · baterie',
+ lightning_Batt:'Detektor blesků · baterie',batteryStatus1:'Baterie · obecný kanál 1',batteryStatus2:'Baterie · obecný kanál 2'
+};
+export const batteryLabels:Record<string,string>={
+ ws80_batt:'Hodnota odpovídá napětí; jednotku ověřit podle místního mapování.',
+ soilMoistBatt1:'Hodnota odpovídá napětí; jednotku ověřit podle místního mapování.',
+ pm25_Batt1:'Surová úroveň baterie, nikoli napětí ve voltech.',
+ lightning_Batt:'Surová úroveň baterie, nikoli napětí ve voltech.',
+ batteryStatus1:'Surový stav baterie; fyzické přiřazení není ověřené.',
+ batteryStatus2:'Surový stav baterie; fyzické přiřazení není ověřené.'
 };
 export type SignalRow={dateTime:number;interval:number;values:(number|null)[]};
 export type SignalHistory={schemaVersion:'1';source:'weewx_archive';receiver:'GW3000';unit:'raw';

@@ -56,7 +56,7 @@ def test_openapi():
             "/api/v1/climate/annual-matrix",
             "/api/v1/climate/temperature-years",
         "/api/v1/station","/api/v1/sensors","/api/v1/live",
-        "/api/v1/diagnostics/signals/history",
+        "/api/v1/diagnostics/signals/history","/api/v1/diagnostics/sensors/analysis",
         "/api/v1/camera/status","/api/v1/readyz","/api/v1/healthz"
     }
     for x in DOC["components"]["responses"].values():

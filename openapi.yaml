@@ -21,10 +21,105 @@ servers:
     description: Same-origin reverse proxy
 security: []
 paths:
+  /api/v1/diagnostics/sensors/analysis:
+    get:
+      operationId: getSensorAnalysis
+      summary: Archive evidence coverage, hourly timeline and paired weather correlations
+      description: A single bounded original archive scan over 30 elapsed days. No hardware uptime or packet count claims. Coverage is interval seconds; NULL and missing archive differ. Temperature is normalized per source row. Pearson r uses at least 30 pairs with nonconstant variance.
+      parameters:
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: Three fixed windows (24, 168, 720 elapsed hours), common cutoff with 5-minute grace; hourly bins are available/missing/unknown seconds.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [schemaVersion, source, receiver, method, toInclusive, periods]
+                properties:
+                  schemaVersion: { const: '1' }
+                  source: { const: weewx_archive }
+                  receiver: { const: GW3000 }
+                  method: { const: archive_interval_coverage }
+                  toInclusive: { type: integer }
+                  periods:
+                    type: array
+                    minItems: 3
+                    maxItems: 3
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [hours, fromExclusive, sensors, correlations]
+                      properties:
+                        hours: { enum: [24, 168, 720] }
+                        fromExclusive: { type: integer }
+                        sensors:
+                          type: array
+                          minItems: 8
+                          maxItems: 8
+                          items:
+                            type: object
+                            additionalProperties: false
+                            required: [id, column, kind, channelAvailable, availableSeconds, missingSeconds, unknownSeconds, bins, gapCount, recentGaps]
+                            properties:
+                              id: { enum: [ws80, wh26, wh31_ch1, wh31_ch2, wh40, wh41_ch1, wh51_ch1, wh57] }
+                              column: { type: string }
+                              kind: { enum: [measurement, signal, rssi] }
+                              channelAvailable: { type: boolean }
+                              availableSeconds: { type: integer, minimum: 0 }
+                              missingSeconds: { type: integer, minimum: 0 }
+                              unknownSeconds: { type: integer, minimum: 0 }
+                              gapCount: { type: integer, minimum: 0 }
+                              bins:
+                                type: array
+                                maxItems: 720
+                                items:
+                                  type: array
+                                  minItems: 3
+                                  maxItems: 3
+                                  items: { type: integer, minimum: 0, maximum: 3600 }
+                              recentGaps:
+                                type: array
+                                maxItems: 5
+                                items:
+                                  type: object
+                                  required: [start, end, state]
+                                  additionalProperties: false
+                                  properties:
+                                    start: { type: integer }
+                                    end: { type: integer }
+                                    state: { enum: [missing, unknown] }
+                        correlations:
+                          type: array
+                          maxItems: 11
+                          items:
+                            type: object
+                            required: [column, gate, temperature, humidity]
+                            additionalProperties: false
+                            properties:
+                              column: { type: string, enum: [ws80_rssi, wh26_rssi, wh31_ch1_rssi, wh40_rssi, wh41_ch1_rssi, wh51_ch1_rssi, wh57_rssi, ws80_sig, wh31_ch1_sig, wh31_ch2_sig, wh51_ch1_sig] }
+                              gate: { type: [string, 'null'] }
+                              temperature:
+                                type: object
+                                required: [r, n]
+                                properties:
+                                  r: { type: [number, 'null'], minimum: -1, maximum: 1 }
+                                  n: { type: integer, minimum: 0, maximum: 10000 }
+                              humidity:
+                                type: object
+                                required: [r, n]
+                                properties:
+                                  r: { type: [number, 'null'], minimum: -1, maximum: 1 }
+                                  n: { type: integer, minimum: 0, maximum: 10000 }
+        '304': { $ref: '#/components/responses/NotModified' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/TooMany' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/v1/diagnostics/signals/history:
     get:
       operationId: getSignalHistory
-      summary: Bounded raw GW3000 receiver telemetry history
+      summary: Bounded raw GW3000 receiver telemetry and battery history
       description: Fixed allowlisted columns, shared cache, original archive only. NULL is not zero; RSSI is not proof of reception. Signal scales and units remain provisional.
       parameters:
         - $ref: '#/components/parameters/IfNoneMatch'
@@ -51,9 +146,9 @@ paths:
                   toInclusive: { type: integer }
                   columns:
                     type: array
-                    maxItems: 11
+                    maxItems: 17
                     uniqueItems: true
-                    items: { type: string, enum: [ws80_rssi, wh26_rssi, wh31_ch1_rssi, wh40_rssi, wh41_ch1_rssi, wh51_ch1_rssi, wh57_rssi, ws80_sig, wh31_ch1_sig, wh31_ch2_sig, wh51_ch1_sig] }
+                    items: { type: string, enum: [ws80_rssi, wh26_rssi, wh31_ch1_rssi, wh40_rssi, wh41_ch1_rssi, wh51_ch1_rssi, wh57_rssi, ws80_sig, wh31_ch1_sig, wh31_ch2_sig, wh51_ch1_sig, ws80_batt, soilMoistBatt1, pm25_Batt1, lightning_Batt, batteryStatus1, batteryStatus2] }
                   rows:
                     type: array
                     maxItems: 2500
@@ -66,7 +161,7 @@ paths:
                         interval: { type: integer, minimum: 1, maximum: 120 }
                         values:
                           type: array
-                          maxItems: 11
+                          maxItems: 17
                           items: { type: [number, 'null'] }
         '304': { $ref: '#/components/responses/NotModified' }
         '400': { $ref: '#/components/responses/BadRequest' }

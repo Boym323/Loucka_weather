@@ -4,6 +4,7 @@ import SensorChannels from '../features/sensors/SensorChannels.astro';
 import AuditedSensorRegistry from '../features/sensors/AuditedSensorRegistry.astro';
 import SensorDiagnostics from '../features/sensors/SensorDiagnostics.astro';
 import SignalHistory from '../features/sensors/SignalHistory.astro';
+import SensorAnalysis from '../features/sensors/SensorAnalysis.astro';
 import ChannelAvailability from '../features/sensors/ChannelAvailability.astro';
 ---
 <BaseLayout title="Senzory">
@@ -33,10 +34,7 @@ import ChannelAvailability from '../features/sensors/ChannelAvailability.astro';
    <div class="sensor-advanced-content">
     <SensorDiagnostics />
     <SignalHistory />
-    <section class="sensor-diagnostics-note" aria-labelledby="sensor-monitoring-title">
-     <h3 id="sensor-monitoring-title">Historie diagnostických událostí</h3>
-     <p>Grafy výše ukazují archivní telemetrii a chybějící hodnoty, nikoli nezávislý protokol výpadků nebo počet přijatých paketů.</p>
-    </section>
+    <SensorAnalysis />
    </div>
   </details>
  </section>

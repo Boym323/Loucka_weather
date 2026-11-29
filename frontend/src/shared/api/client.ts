@@ -221,3 +221,8 @@ export async function getSignalHistory(hours:number,signal?:AbortSignal){
  const {parseSignalHistory}=await import('../domain/signal-history');
  return parseSignalHistory(await request('/api/v1/diagnostics/signals/history?hours='+hours,signal),hours);
 }
+
+export async function getSensorAnalysis(signal?:AbortSignal){
+ const {parseSensorAnalysis}=await import('../domain/sensor-analysis');
+ return parseSensorAnalysis(await request('/api/v1/diagnostics/sensors/analysis',signal));
+}

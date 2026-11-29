@@ -22,6 +22,7 @@ export interface ArchiveReader {
   archiveAfter?(afterExclusive:number,toInclusive:number,limit:number):Promise<ArchiveRow[]>;
   telemetrySnapshot?(asOfEpoch:number):Promise<TelemetryReading[]>;
   signalHistory?(fromExclusive:number,toInclusive:number):Promise<SignalHistorySnapshot>;
+  sensorAnalysisHistory?(fromExclusive:number,toInclusive:number):Promise<SignalHistorySnapshot>;
   sensorPresence?(fromExclusive:number,toInclusive:number):Promise<SensorPresence[]>;
   solarYear?(startExclusive:number,endInclusive:number):Promise<SolarYear>;
   ping():Promise<void>;

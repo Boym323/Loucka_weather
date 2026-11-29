@@ -1098,3 +1098,7 @@ Vizuální a funkční shoda všech stránek s předlohou, mobilní kontrola, v�
 ## 2026-11-29 — Historie rádiového signálu čidel
 
 - DEV: technické grafy v diagnostice na `/senzory/`, 6/24/72/168 hodin, sedm RSSI a čtyři signal kanály dle dostupnosti původního archivu. Jedna omezená dávka a sdílená cache, mezery/NULL a nuly zachovány. Jednotky prozatím raw; GW1000 nebyl připojen bez ověřených oprávnění. CI a skutečné nasazení ověřit samostatně. Bez změn DB/produkce.
+
+## 2026-11-29 — Technická dostupnost, baterie a korelace
+
+- DEV: 6 bateriových kanálů v historických grafech (surové napětí/stavy bez domyšlených jednotek), 24h/7d/30d časové pokrytí 8 čidel, hodinová časová osa a posledních 5 skutečných archivních mezer, Pearson r a počet současných dvojic s teplotou/RH. WS80 používá měření větru, ostatní kanály diagnostickou evidenci, nikoli hardware uptime. Jeden 30denní omezený SELECT-only scan, sdílená cache 5 min, intervalové vážení; bez změn DB/grantů/produkce. CI/DEV ověřit.
