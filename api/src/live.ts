@@ -1,4 +1,5 @@
 import {createHash,randomUUID} from 'node:crypto';
+import {createSafeDiagnostics} from './safe-diagnostics.js';
 import type {ArchiveReader,ArchiveRow} from './store.js';
 import {gatewayReadings,LIVE_TTL_MS} from './gateway.js';
 import type {GatewaySnapshot} from './gateway.js';
@@ -85,6 +86,7 @@ export class ArchiveObserver{
  private inFlight:Promise<void>|null=null;
  private initialized=false;
  private failures=0;
+ private readonly diagnostics=createSafeDiagnostics();
  private cursor=0;
  private latest:number|null=null;
  private known=new Map<number,string>();
@@ -107,8 +109,14 @@ export class ArchiveObserver{
  }
  private async pollAndSchedule():Promise<void>{
   if(!this.running)return;
-  try{await this.poll();this.failures=0;}
-  catch{this.failures=Math.min(this.failures+1,4);/* Internal DB errors are never sent to clients. */}
+  try{
+   await this.poll();
+   if(this.failures>0)this.diagnostics.record('archive_poll_recovered');
+   this.failures=0;
+  }catch{
+   this.failures=Math.min(this.failures+1,4);
+   this.diagnostics.record('archive_poll_failed');
+  }
   const baseDelay=Math.min(120000,15000*2**this.failures);
   const delay=Math.round(baseDelay*(0.9+Math.random()*0.2));
   if(this.running)this.timer=setTimeout(()=>{this.timer=undefined;void this.trackPoll();},delay);
