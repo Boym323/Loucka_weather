@@ -8,11 +8,6 @@ import {diagnosticHistoryColumns,signalHistoryLimit} from './signal-history.js';
 import {analysisColumns,analysisRowLimit} from './sensor-analysis.js';
 import {publiclySafeReading} from './units.js';
 
-const required=(key:string):string=>{
- const val=process.env[key];
- if(!val)throw new Error('Missing staging database configuration '+key);
- return val;
-};
 /** Explicitly attested units of the daily tables, not a conversion of raw rows.
  * Existing staging can retain legacy inference until the operator verifies units.
  */
@@ -27,6 +22,11 @@ export function configuredSummaryUnits(env:NodeJS.ProcessEnv=process.env):number
  if(raw!=='1'&&raw!=='16'&&raw!=='17')throw new Error('Invalid daily summary units');
  return Number(raw);
 }
+const required=(key:string):string=>{
+ const val=process.env[key];
+ if(!val)throw new Error('Missing staging database configuration '+key);
+ return val;
+};
 export function createMariaDbReader():ArchiveReader{
  if(process.env.WEATHER_STAGING_ENABLED!=='YES')throw new Error('Staging is not enabled');
  const schema=required('WEATHER_DB_SCHEMA');
