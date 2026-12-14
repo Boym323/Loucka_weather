@@ -33,3 +33,37 @@ test('observation registration preserves current/QC body, ETag, bounds and disab
   assert.equal(result.json().error.code,'UPSTREAM_UNAVAILABLE');
  }
 });
+
+test('SSE archive fallback and current agree at archive freshness boundary',async t=>{
+ const {LiveHub}=await import('../src/live.js');
+ const hub=new LiveHub();
+ hub.setLatestObservation(row);
+ let clock=row.dateTime*1000;
+ const app=buildApp(fake().reader,()=>new Date(clock),hub);
+ t.after(()=>app.close());
+ const address=await app.listen({host:'127.0.0.1',port:0});
+ for(const age of [300,900,901]){
+  clock=(row.dateTime+age)*1000;
+  const current=await app.inject('/api/v1/current');
+  assert.equal(current.statusCode,200,current.body);
+  assert.equal(current.json().stale,age>900);
+  const response=await fetch(address+'/api/v1/live',{signal:AbortSignal.timeout(5000)});
+  assert.equal(response.status,200);
+  assert.ok(response.body);
+  const stream=response.body.getReader(),decoder=new TextDecoder();
+  let buffer='';
+  try{
+   while(!buffer.includes('\n\n')){
+    const chunk=await stream.read();
+    assert.equal(chunk.done,false);
+    buffer+=decoder.decode(chunk.value,{stream:true});
+   }
+   const data=buffer.split('\n').find(line=>line.startsWith('data: '));
+   assert.ok(data);
+   const event=JSON.parse(data.slice(6));
+   assert.equal(event.eventType,'snapshot');
+   assert.equal(event.state,age>900?'stale':'archive_fallback');
+   assert.equal(event.observedAt,current.json().observedAt);
+  }finally{await stream.cancel();}
+ }
+});
