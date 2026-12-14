@@ -1,4 +1,5 @@
 import Fastify from 'fastify';
+import {createSafeDiagnostics} from './safe-diagnostics.js';
 import {registerDevRhPreview} from './dev-rh-preview-route.js';
 import type {DevRhPreview} from './dev-rh-preview.js';
 import {registerExtras} from './extras.js';
@@ -19,6 +20,10 @@ export function buildApp(reader:ArchiveReader,now:()=>Date=()=>new Date(),liveHu
  sourceFiles:ExtraSourceFiles={},devRhPreview?:DevRhPreview){
  const app=Fastify({logger:false,ajv:{customOptions:{removeAdditional:false,coerceTypes:false}}});
  const metadataCheckedAt=now().toISOString();
+ const diagnostics=createSafeDiagnostics();
+ app.addHook('onResponse',async(_req,reply)=>{
+  if(reply.statusCode>=500)diagnostics.record('http_5xx');
+ });
  app.setErrorHandler((err,req,reply)=>{
   const invalid=Boolean((err as {validation?:unknown}).validation);
   void reply.code(invalid?400:500).send(errorBody(invalid?'BAD_REQUEST':'INTERNAL_ERROR',
