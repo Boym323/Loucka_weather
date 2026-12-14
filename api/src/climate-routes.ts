@@ -11,6 +11,7 @@ import {hasUnverifiedLightningMapping} from './lightning-publication.js';
 import {climateRecordsFromDaily} from './records.js';
 import {DayScopedCache} from './records-cache.js';
 import {BoundedRefreshCache} from './bounded-refresh-cache.js';
+import {readHistoricalDailySummaries,MAX_CLIMATE_DAYS} from './historical-daily-reader.js';
 import {consolidateAnnualSummaries} from './climate-consolidation.js';
 import {buildTemperatureDays} from './temperature-years.js';
 import {originalAnnualAggregateHeld} from './sensor-publication-qc.js';
@@ -45,11 +46,11 @@ export function registerClimateRoutes(app:FastifyInstance,reader:ArchiveReader,n
    return bad(reply,req.id,'INVALID_RANGE','Daily boundaries unavailable',422);
   const days=Math.round((Date.parse(today+'T00:00:00Z')-
    Date.parse('2009-01-01T00:00:00Z'))/86400000);
-  if(days<1||days>7500)
+  if(days<1||days>MAX_CLIMATE_DAYS)
    return bad(reply,req.id,'LIMIT_EXCEEDED','Historical range exceeds bounded reader limit',422);
   const rev=revision(),key=today+'|'+rev;
   const load=temperatureYearsCache.get(key,async()=>{
-    const rows=await reader.dailySummaries!('outTemp',from,until,days+1);
+    const rows=await readHistoricalDailySummaries(reader.dailySummaries!.bind(reader),'outTemp','2009-01-01',today);
     if(rows.length>days)throw new Error('Truncated temperature daily source');
     const points=buildTemperatureDays({
      rows,from,until,today,localDateAt,localMidnight,
@@ -91,10 +92,10 @@ export function registerClimateRoutes(app:FastifyInstance,reader:ArchiveReader,n
    return bad(reply,req.id,'INVALID_RANGE','Invalid local calendar',422);
   const n=Math.round((Date.parse(today+'T00:00:00Z')-
    Date.parse('2009-01-01T00:00:00Z'))/86400000);
-  if(n<0||n>7500)return bad(reply,req.id,'LIMIT_EXCEEDED','Range exceeds safe limit',422);
+  if(n<0||n>MAX_CLIMATE_DAYS)return bad(reply,req.id,'LIMIT_EXCEEDED','Range exceeds safe limit',422);
   const rev=revision(),key=metric+'|'+units+'|'+today+'|'+rev;
   const load=annualCache.get(key,async()=>{
-    const rows=await reader.dailySummaries!(metric,first,until,n+1);
+    const rows=await readHistoricalDailySummaries(reader.dailySummaries!.bind(reader),metric,'2009-01-01',today);
     if(rows.length>n)throw new Error('Truncated daily consolidation');
     const years=consolidateAnnualSummaries({rows,startYear:2009,currentDate:today,
      aggregation:aggregation as 'mean'|'sum'|'min'|'max',
@@ -272,7 +273,7 @@ export function registerClimateRoutes(app:FastifyInstance,reader:ArchiveReader,n
   const start=localMidnight(from),end=localMidnight(toExclusive);
   if(start===null||end===null||end<=start)return bad(reply,req.id,'UPSTREAM_UNAVAILABLE','Calendar range unavailable',503);
   const calendarDays=Math.round((Date.parse(toExclusive+'T00:00:00Z')-Date.parse(from+'T00:00:00Z'))/86400000);
-  if(calendarDays<1||calendarDays>7500)return bad(reply,req.id,'LIMIT_EXCEEDED','Historical period exceeds bounded reader range',422);
+  if(calendarDays<1||calendarDays>MAX_CLIMATE_DAYS)return bad(reply,req.id,'LIMIT_EXCEEDED','Historical period exceeds bounded reader range',422);
   try{
    const rev=revision();
    const result=await recordsCache.get(toExclusive+'|'+rev,nowMs,async()=>{
@@ -281,7 +282,7 @@ export function registerClimateRoutes(app:FastifyInstance,reader:ArchiveReader,n
     };
     const read=async(metric:'outTemp'|'rain'|'windGust')=>{
      const started=performance.now();
-     try{return await reader.dailySummaries!(metric,start,end,calendarDays+1);}
+     try{return await readHistoricalDailySummaries(reader.dailySummaries!.bind(reader),metric,from,toExclusive);}
      finally{times[metric]=Math.round((performance.now()-started)*100)/100;}
     };
     const rows=await Promise.all([read('outTemp'),read('rain'),read('windGust')]);
