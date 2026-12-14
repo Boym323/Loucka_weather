@@ -1,4 +1,5 @@
 import mariadb from 'mariadb';
+import {strictReadOnlyPolicy,assertStrictReadOnly} from './db-grant-policy.js';
 import {resolveDatabaseTlsOptions} from './db-tls.js';
 import {metricNames} from './metrics.js';
 import type {Metric} from './metrics.js';
@@ -43,6 +44,7 @@ export function createMariaDbReader():ArchiveReader{
  if(!Number.isSafeInteger(port)||port<1||port>65535)throw new Error('Invalid database port');
  const ssl=resolveDatabaseTlsOptions();
  const attestedSummaryUnits=configuredSummaryUnits();
+ const strictGrants=strictReadOnlyPolicy();
  const pool=mariadb.createPool({
   host:required('WEATHER_DB_HOST'),port,database:schema,
   user:required('WEATHER_DB_USER'),password:required('WEATHER_DB_PASSWORD'),
@@ -67,16 +69,27 @@ export function createMariaDbReader():ArchiveReader{
   return summaryUnitsPromise;
  };
  let grantCheck:Promise<void>|undefined;
+ let grantCheckExpires=0;
  function ensureReadOnly():Promise<void>{
-  if(grantCheck!==undefined)return grantCheck;
+  if(grantCheck!==undefined&&(!strictGrants||performance.now()<grantCheckExpires))return grantCheck;
+  grantCheckExpires=Infinity;
   grantCheck=(async()=>{
    // Check effective rights only on the configured archive schema. A shared
    // read-only web identity may have unrelated grants on other schemas; those
    // must neither disable this API nor weaken the production archive check.
    const users=await pool.query(`SELECT CONCAT(QUOTE(SUBSTRING_INDEX(CURRENT_USER(),'@',1)),
-       '@',QUOTE(SUBSTRING_INDEX(CURRENT_USER(),'@',-1))) AS grantee`) as {grantee:string}[];
+       '@',QUOTE(SUBSTRING_INDEX(CURRENT_USER(),'@',-1))) AS grantee, CURRENT_ROLE() AS activeRole`) as {grantee:string;activeRole:string|null}[];
    const grantee=users[0]?.grantee;
    if(!grantee)throw new Error('Cannot establish database account for read-only check');
+   if(strictGrants){
+    const global=await pool.query('SELECT PRIVILEGE_TYPE,IS_GRANTABLE FROM information_schema.USER_PRIVILEGES WHERE GRANTEE=?',[grantee]);
+    const schemas=await pool.query('SELECT TABLE_SCHEMA,PRIVILEGE_TYPE,IS_GRANTABLE FROM information_schema.SCHEMA_PRIVILEGES WHERE GRANTEE=?',[grantee]);
+    const tables=await pool.query('SELECT TABLE_SCHEMA,TABLE_NAME,PRIVILEGE_TYPE,IS_GRANTABLE FROM information_schema.TABLE_PRIVILEGES WHERE GRANTEE=?',[grantee]);
+    const columns=await pool.query('SELECT TABLE_SCHEMA,TABLE_NAME,PRIVILEGE_TYPE,IS_GRANTABLE FROM information_schema.COLUMN_PRIVILEGES WHERE GRANTEE=?',[grantee]);
+    const roles=await pool.query('SELECT COUNT(*) AS roleCount FROM information_schema.APPLICABLE_ROLES');
+    assertStrictReadOnly(schema,global,schemas,tables,columns,users[0]?.activeRole,Number(roles[0]?.roleCount));
+    return;
+   }
    const globalRows=await pool.query(`SELECT PRIVILEGE_TYPE FROM information_schema.USER_PRIVILEGES
        WHERE GRANTEE=?`,[grantee]) as {PRIVILEGE_TYPE:string}[];
    const schemaRows=await pool.query(`SELECT PRIVILEGE_TYPE FROM information_schema.SCHEMA_PRIVILEGES
@@ -89,7 +102,7 @@ export function createMariaDbReader():ArchiveReader{
      'ALTER ROUTINE','EVENT','TRIGGER','GRANT OPTION','FILE','SUPER','RELOAD','PROCESS']);
    if(!grants.includes('SELECT')||grants.some(privilege=>forbidden.has(privilege)))
     throw new Error('Archive database credentials must be SELECT-only on '+schema);
-  })().catch(error=>{grantCheck=undefined;throw error;});
+  })().then(()=>{grantCheckExpires=performance.now()+60000;}).catch(error=>{grantCheck=undefined;grantCheckExpires=0;throw error;});
   return grantCheck;
  }
 
