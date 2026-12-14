@@ -50,3 +50,36 @@ test('composed history preserves validation, dataset gate and bounded reads',asy
  }
  assert.equal(calls.length,start);
 });
+
+test('long hourly scan rejects concurrent long work without blocking raw history and releases after success or failure',async t=>{
+ let release!:()=>void,entered!:()=>void;
+ const wait=new Promise<void>(resolve=>{release=resolve;});
+ const started=new Promise<void>(resolve=>{entered=resolve;});
+ let scans=0;
+ const app=buildApp({...reader,historyPage:async()=>{
+  scans++;
+  if(scans===1){entered();await wait;}
+  if(scans===2)throw new Error('simulated upstream error');
+  return [sample];
+ }});
+ t.after(async()=>{release();await app.close();});
+ const long=base.replace('1970-01-01T00:15:00Z','1970-02-02T00:00:00Z').replace('resolution=raw','resolution=hourly');
+ const first=app.inject(long);
+ try{
+  await started;
+  const busy=await app.inject(long);
+  assert.equal(busy.statusCode,503,busy.body);
+  assert.equal(busy.headers['retry-after'],'5');
+  assert.equal(busy.json().error.code,'UPSTREAM_UNAVAILABLE');
+  assert.equal(scans,1);
+  const raw=await app.inject(base);
+  assert.equal(raw.statusCode,200,raw.body);
+ }finally{release();}
+ const completed=await first;
+ assert.equal(completed.statusCode,200,completed.body);
+ const failure=await app.inject(long);
+ assert.equal(failure.statusCode,503,failure.body);
+ const recovered=await app.inject(long);
+ assert.equal(recovered.statusCode,200,recovered.body);
+ assert.equal(scans,3);
+});
