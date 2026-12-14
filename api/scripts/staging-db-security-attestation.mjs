@@ -32,7 +32,7 @@ async function main(){
  const conn=await mariadb.createConnection({
   host:required('WEATHER_DB_HOST'),port,database:targetSchema,
   user:required('WEATHER_DB_USER'),password:required('WEATHER_DB_PASSWORD'),
-  connectTimeout:3000,...(ssl?{ssl}:{})
+  connectTimeout:3000,queryTimeout:10000,...(ssl?{ssl}:{})
  });
  try{
   const identity=await conn.query(`SELECT CONCAT(QUOTE(SUBSTRING_INDEX(CURRENT_USER(),'@',1)),
@@ -42,17 +42,21 @@ async function main(){
   if(!grantee)throw new Error('Database identity unavailable');
   // No SELECT of source/weather data or credential storage. Each statement
   // only accesses information_schema metadata scoped to the active account.
-  const globalRows=await conn.query(`SELECT PRIVILEGE_TYPE FROM information_schema.USER_PRIVILEGES
+  const globalRows=await conn.query(`SELECT PRIVILEGE_TYPE, IS_GRANTABLE FROM information_schema.USER_PRIVILEGES
    WHERE GRANTEE=?`,[grantee]);
-  const schemaRows=await conn.query(`SELECT TABLE_SCHEMA, PRIVILEGE_TYPE
+  const schemaRows=await conn.query(`SELECT TABLE_SCHEMA, PRIVILEGE_TYPE, IS_GRANTABLE
    FROM information_schema.SCHEMA_PRIVILEGES WHERE GRANTEE=?`,[grantee]);
-  const tableRows=await conn.query(`SELECT TABLE_SCHEMA, TABLE_NAME, PRIVILEGE_TYPE
+  const tableRows=await conn.query(`SELECT TABLE_SCHEMA, TABLE_NAME, PRIVILEGE_TYPE, IS_GRANTABLE
    FROM information_schema.TABLE_PRIVILEGES WHERE GRANTEE=?`,[grantee]);
+  const columnRows=await conn.query(`SELECT TABLE_SCHEMA, TABLE_NAME, PRIVILEGE_TYPE, IS_GRANTABLE
+   FROM information_schema.COLUMN_PRIVILEGES WHERE GRANTEE=?`,[grantee]);
+  const roles=await conn.query('SELECT COUNT(*) AS roleCount FROM information_schema.APPLICABLE_ROLES');
+  const applicableRoleCount=Number(roles[0]?.roleCount);
   const tlsStatus=await conn.query("SHOW SESSION STATUS LIKE 'Ssl_cipher'");
   const cipher=String(tlsStatus[0]?.Value??'');
   const result=evaluateSecurityAttestation({
    expectedSchema:'pocasi-loucka.eu',targetSchema,
-   globalRows,schemaRows,tableRows,cipher,
+   globalRows,schemaRows,tableRows,columnRows,applicableRoleCount,cipher,
    tlsVerifyConfigured:ssl?.rejectUnauthorized===true,
    activeRole:identity[0]?.activeRole,transportPolicy
   });
