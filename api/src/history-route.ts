@@ -23,6 +23,9 @@ type HistoryQuery={metric?:string;from?:string;to?:string;resolution?:'auto'|'ra
  * Keep the exact schema, limits, SQL calls, revision gate and error contract.
  */
 export function registerHistoryRoute(app:FastifyInstance,reader:ArchiveReader,liveHub?:LiveHub){
+ // Keep one long raw-to-hourly scan per API instance; do not queue unbounded work.
+ // Short history requests and non-history routes retain their existing behavior.
+ let longHourlyInFlight=false;
  app.get<{Querystring:HistoryQuery}>('/api/v1/history',{
   schema:{querystring:{...commonQuery,required:['metric','from','to'],
    properties:{...commonQuery.properties,
@@ -98,6 +101,12 @@ export function registerHistoryRoute(app:FastifyInstance,reader:ArchiveReader,li
     for(let hour=Math.floor(Math.max(group.start,start)/3600)*3600;hour<Math.min(group.end,end);hour+=3600)
      conflicted.add(hour);
    });
+   const longScan=overRawRange;
+   if(longScan&&longHourlyInFlight){
+    reply.header('Retry-After','5');
+    return bad(reply,req.id,'UPSTREAM_UNAVAILABLE','Historical aggregation busy; retry',503);
+   }
+   if(longScan)longHourlyInFlight=true;
    try{
     for(let page=0;page<300;page++){
      const rows=reader.historyPage?await reader.historyPage(selectedMetrics,start,end,cursor,5000):
@@ -121,6 +130,8 @@ export function registerHistoryRoute(app:FastifyInstance,reader:ArchiveReader,li
     const message=error instanceof Error?error.message:'';
     if(message.includes('limit exceeded'))return bad(reply,req.id,'LIMIT_EXCEEDED','Hourly archive scan exceeds its safety limit',422);
     return bad(reply,req.id,'UPSTREAM_UNAVAILABLE',historyValidationMessage(error,'Hourly archive unavailable or invalid'),503);
+   }finally{
+    if(longScan)longHourlyInFlight=false;
    }
   }
   if(selectedResolution!=='daily')return bad(reply,req.id,'BAD_REQUEST','Unknown history resolution');
