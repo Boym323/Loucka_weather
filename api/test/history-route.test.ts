@@ -64,7 +64,7 @@ test('long hourly scan rejects concurrent long work without blocking raw history
  }});
  t.after(async()=>{release();await app.close();});
  const long=base.replace('1970-01-01T00:15:00Z','1970-02-02T00:00:00Z').replace('resolution=raw','resolution=hourly');
- const first=app.inject(long);
+ const first=app.inject(long).then(response=>response);
  try{
   await started;
   const busy=await app.inject(long);
