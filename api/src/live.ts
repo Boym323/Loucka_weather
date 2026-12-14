@@ -15,6 +15,7 @@ export class LiveHub{
  private readonly history:EventMessage[]=[];
  private readonly subscribers=new Set<(event:EventMessage)=>void>();
  private revision='archive-uninitialized';
+ private historicalRevision='archive-history-initial';
  private observation:ArchiveRow|null=null;
  private gatewayEnabled=false;
  private gatewaySnapshot:GatewaySnapshot|null=null;
@@ -40,6 +41,7 @@ export class LiveHub{
   for(const subscriber of this.subscribers)subscriber(event);
  }
  get dataRevision():string{return this.revision;}
+ get historicalDataRevision():string{return this.historicalRevision;}
  get latestObservation():ArchiveRow|null{return this.observation;}
  get subscriberCount():number{return this.subscribers.size;}
  setInitialRevision(revision:string){this.revision=revision;}
@@ -55,6 +57,7 @@ export class LiveHub{
    affectedEndTimeFrom:iso(input.from),affectedEndTimeTo:iso(input.to),latestArchiveAt:iso(input.latest),
    changedRecords:input.changedRecords,summaryStatus:'unknown'};
   this.revision=eventId;
+  if(input.changeType!=='appended')this.historicalRevision=eventId;
   this.history.push(event);
   if(this.history.length>256)this.history.shift();
   for(const subscriber of this.subscribers)subscriber(event);
@@ -63,7 +66,7 @@ export class LiveHub{
  publishReset(emittedAt:number):EventMessage{
   const event=this.createLiveEvent({eventType:'reset',emittedAt:iso(emittedAt),observedAt:null,
    units:'metricwx',state:'unavailable',readings:{},reason:'Archive snapshot changed; refresh current data'});
-  this.revision=event.eventId;this.history.push(event);
+  this.revision=event.eventId;this.historicalRevision=event.eventId;this.history.push(event);
   if(this.history.length>256)this.history.shift();
   for(const subscriber of this.subscribers)subscriber(event);
   return event;
