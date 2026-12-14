@@ -83,3 +83,23 @@ test('long hourly scan rejects concurrent long work without blocking raw history
  assert.equal(recovered.statusCode,200,recovered.body);
  assert.equal(scans,3);
 });
+
+test('history budget stops paging and discards results after deadline; later requests recover',async t=>{
+ let clock=0,scans=0,expire=true;
+ const app=Fastify({logger:false,ajv:{customOptions:{removeAdditional:false,coerceTypes:false}}});
+ registerHistoryRoute(app,{...reader,historyPage:async()=>{
+  scans++;
+  if(expire)clock+=20000;
+  return [sample];
+ }},undefined,()=>clock);
+ t.after(()=>app.close());
+ const long=base.replace('1970-01-01T00:15:00Z','1970-02-02T00:00:00Z').replace('resolution=raw','resolution=hourly');
+ const timedOut=await app.inject(long);
+ assert.equal(timedOut.statusCode,503,timedOut.body);
+ assert.equal(timedOut.json().error.code,'UPSTREAM_UNAVAILABLE');
+ assert.equal(scans,1);
+ expire=false;
+ const recovered=await app.inject(long);
+ assert.equal(recovered.statusCode,200,recovered.body);
+ assert.equal(scans,2);
+});
