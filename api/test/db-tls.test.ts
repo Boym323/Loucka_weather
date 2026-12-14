@@ -47,3 +47,11 @@ test('database TLS CA input fails closed when unreadable or relative',()=>{
   WEATHER_DB_TLS_MODE:'verify',WEATHER_DB_TLS_CA_FILE:'/no/such/loucka-ca.pem'
  }),/Cannot load trusted database TLS CA certificate/);
 });
+
+test('required TLS policy defaults to verified TLS and cannot be disabled by mode',()=>{
+ assert.deepEqual(resolveDatabaseTlsOptions({WEATHER_DB_TLS_REQUIRED:'YES'}),{rejectUnauthorized:true});
+ assert.deepEqual(resolveDatabaseTlsOptions({WEATHER_DB_TLS_REQUIRED:'YES',WEATHER_DB_TLS_MODE:'verify'}),{rejectUnauthorized:true});
+ assert.throws(()=>resolveDatabaseTlsOptions({WEATHER_DB_TLS_REQUIRED:'YES',WEATHER_DB_TLS_MODE:'off'}),/required by deployment policy/);
+ assert.throws(()=>resolveDatabaseTlsOptions({WEATHER_DB_TLS_REQUIRED:'maybe'}),/must be YES or NO/);
+ assert.equal(resolveDatabaseTlsOptions({WEATHER_DB_TLS_REQUIRED:'NO'}),undefined);
+});
