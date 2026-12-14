@@ -193,3 +193,16 @@ test('SSE subscribers drain even when a subsequent DB close hook fails', {timeou
   assert.equal(hub.subscriberCount,0);
  }finally{stream.destroy();}
 });
+
+test('records refresh capacity is bounded across historical revisions and TTL begins at completion',async()=>{
+ let time=0,finishA!:(value:number)=>void,finishB!:(value:number)=>void;
+ const cache=new DayScopedCache<number>(100,500,()=>time,2);
+ const a=cache.get('day|r1',time,()=>new Promise(resolve=>{finishA=resolve;}));
+ const b=cache.get('day|r2',time,()=>new Promise(resolve=>{finishB=resolve;}));
+ await Promise.resolve();
+ await assert.rejects(cache.get('day|r3',time,async()=>3),/capacity/);
+ time=1000;finishB(2);assert.equal(await b,2);
+ finishA(1);assert.equal(await a,1);
+ time=1099;assert.equal(await cache.get('day|r2',time,async()=>9),2);
+ assert.equal(await cache.get('day|r3',time,async()=>3),3);
+});
