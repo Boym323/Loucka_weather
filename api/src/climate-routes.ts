@@ -264,7 +264,7 @@ export function registerClimateRoutes(app:FastifyInstance,reader:ArchiveReader,n
 
  // Read-only provisional records for completed calendar days, never silently
  // promote original data to audited historical records.
- const recordsCache=new DayScopedCache<ReturnType<typeof climateRecordsFromDaily>>(20*60_000,60*60_000);
+ const recordsCache=new DayScopedCache<ReturnType<typeof climateRecordsFromDaily>>(20*60_000,60*60_000,()=>now().getTime());
  app.get('/api/v1/climate/records',async(req,reply)=>{
   if(!reader.dailySummaries)return bad(reply,req.id,'UPSTREAM_UNAVAILABLE','Daily summary tables unavailable',503);
   const nowMs=now().getTime();
