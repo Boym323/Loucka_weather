@@ -3,33 +3,8 @@ import type { CurrentResponse, HistoryResponse } from '../domain/weather';
 import { getMetric } from '../domain/metrics';
 import { createConcurrentRequest } from './concurrent-request';
 
-// Staging nginx explicitly limits /api/v1 to 5 requests/s and returns 429 with Retry-After.
-// Retry that transient response, but never silently retry other API errors.
-async function retryDelay(ms:number,signal?:AbortSignal):Promise<void>{
- if(signal?.aborted)throw new DOMException('Požadavek přerušen','AbortError');
- await new Promise<void>((resolve,reject)=>{
-  const cancel=()=>{clearTimeout(timeout);reject(new DOMException('Požadavek přerušen','AbortError'));};
-  const timeout=setTimeout(()=>{signal?.removeEventListener('abort',cancel);resolve();},ms);
-  signal?.addEventListener('abort',cancel,{once:true});
- });
-}
-async function request(path: string, signal?: AbortSignal): Promise<unknown> {
- for(let attempt=0;attempt<3;attempt++){
-  const response=await fetch(path,{signal,headers:{Accept:'application/json'},credentials:'same-origin'});
-  // Shared proxy rate limit and brief DB-read revision overlaps are transient.
-  // Do not retry invalid requests (400/422), and bound extra traffic.
-  if([429,503,504].includes(response.status)&&attempt<2){
-   const raw=response.headers.get('Retry-After');
-   const parsed=raw===null?NaN:Number(raw);
-   const base=Number.isFinite(parsed)?Math.max(1000,Math.min(3000,parsed*1000)):1200;
-   await retryDelay(base*(attempt+1),signal);
-   continue;
-  }
-  if(!response.ok)throw new Error('API HTTP '+response.status);
-  return response.json() as Promise<unknown>;
- }
- throw new Error('API retry exhausted');
-}
+import {requestJson as request} from './request-json';
+
 // Share only concurrent archive GETs, never persist weather across refreshes.
 const currentRequest=createConcurrentRequest<CurrentResponse>(async signal=>{
  const data=await request('/api/v1/current?units=metricwx&dataset=original',signal);
