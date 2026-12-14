@@ -14,6 +14,9 @@ import {bad,conditional,commonQuery} from './http-contract.js';
 type Dataset='original'|'approved';
 type CurrentQuery={asOf?:string;units?:OutputUnits;dataset?:Dataset};
 type LiveQuery={units?:OutputUnits};
+type QualityObservationsQuery={metric?:string;from?:string;to?:string;units?:OutputUnits;
+ limit?:string;dataset?:Dataset};
+
 type StreamEvent=Parameters<typeof serializeSse>[0];
 // The hub and replay buffer store canonical metricwx events. Convert at the
 // connection boundary without mutating shared history or event identities.
@@ -30,9 +33,6 @@ export function streamEventUnits(event:StreamEvent,target:OutputUnits):StreamEve
  }));
  return {...event,units:target,readings};
 }
-
-type QualityObservationsQuery={metric?:string;from?:string;to?:string;units?:OutputUnits;
- limit?:string;dataset?:Dataset};
 
 /** Current archive, bounded original QC and live SSE. Each registration owns
  * its live connections and drains them on the existing app's preClose hook.
