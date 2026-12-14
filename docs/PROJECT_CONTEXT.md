@@ -1,6 +1,6 @@
 # Loučka Weather – kontext pro nový chat a AI agenty
 
-**14. 12. 2026 – stabilizace po auditu:** main obsahuje PR #243–254 (12 sloučených, jednotlivé CI PASS); viz [CHANGELOG](../CHANGELOG.md). Produkční NO-GO do samostatné akceptace grantů, TLS, firewallu, rollbacku a přesného DEV commitu. Provozní policy jsou konfigurovatelné, nezapínat bez atestace. #256–258 jsou navazující PR, ne potvrzené nasazení.
+**14. 12. 2026 – stabilizace po auditu:** main obsahuje PR #243–254 a #256–262 (19 sloučených včetně dokumentace, jednotlivé relevantní CI PASS); viz [CHANGELOG](../CHANGELOG.md). Produkční NO-GO do samostatné akceptace grantů, TLS, firewallu, rollbacku a přesného DEV commitu. Provozní policy jsou konfigurovatelné, nezapínat bez atestace. #263/#264 jsou navazující kandidáty; stav jejich CI a následného merge ověřit v GitHubu, nejedná se o potvrzené nasazení.
 
 **29. 11. 2026 – rozšířená diagnostika (kandidát):** historie 6 bateriových kanálů, 24/168/720h časové pokrytí 8 čidel, hodinová osa a poslední mezery, Pearson r/n proti teplotě/RH. Zdrojem je read-only původní archiv GW3000, ne nezávislé měření dostupnosti RF. WS80 měření větru, ostatní signal/RSSI kanály; při chybějícím archivu neznámý stav, při NULL chybějící údaj. Jedna bounded 30d dávka/cache, surové bateriové jednotky neověřené. Bez změn DB/produkce, CI/DEV pending.
 
