@@ -85,3 +85,21 @@ test('transport policy must be explicit and limited to trusted-LAN or verified T
  assert.equal(evaluateSecurityAttestation({...safe,cipher:''}).ready,false,
   'default remains strict');
 });
+
+test('unrecognized privileges, grantable SELECT and column writes fail closed',()=>{
+ for(const patch of [
+  {globalRows:[{PRIVILEGE_TYPE:'UNKNOWN_FUTURE_PRIVILEGE'}]},
+  {schemaRows:[{...grant(target,'SELECT'),IS_GRANTABLE:'YES'}]},
+  {columnRows:[grant(target,'UPDATE','archive')]},
+  {columnRows:[grant('other_schema','INSERT','other_table')]}
+ ])assert.equal(evaluateSecurityAttestation({...safe,...patch}).ready,false);
+});
+test('inactive applicable roles and overbroad read scope block attestation',()=>{
+ for(const applicableRoleCount of [1,NaN,-1])
+  assert.equal(evaluateSecurityAttestation({...safe,applicableRoleCount}).ready,false);
+ const global=evaluateSecurityAttestation({...safe,globalRows:[{PRIVILEGE_TYPE:'SELECT'}]});
+ assert.ok(global.blockers.includes('select_scope_exceeds_target_archive_schema'));
+ const other=evaluateSecurityAttestation({...safe,tableRows:[grant('other_schema','SELECT','other_table')]});
+ assert.equal(other.ready,false);
+ assert.equal(JSON.stringify(other).includes('other_schema'),false);
+});
