@@ -22,7 +22,9 @@ type HistoryQuery={metric?:string;from?:string;to?:string;resolution?:'auto'|'ra
 /** Register the existing history HTTP endpoint on the same Fastify instance.
  * Keep the exact schema, limits, SQL calls, revision gate and error contract.
  */
-export function registerHistoryRoute(app:FastifyInstance,reader:ArchiveReader,liveHub?:LiveHub){
+export function registerHistoryRoute(app:FastifyInstance,reader:ArchiveReader,liveHub?:LiveHub,
+ monotonicNow:()=>number=()=>performance.now()){
+ const historyBudgetMs=20000;
  // Keep one long raw-to-hourly scan per API instance; do not queue unbounded work.
  // Short history requests and non-history routes retain their existing behavior.
  let longHourlyInFlight=false;
@@ -33,6 +35,11 @@ export function registerHistoryRoute(app:FastifyInstance,reader:ArchiveReader,li
     resolution:{type:'string',enum:['auto','raw','hourly','daily']},
      limit:{type:'string',pattern:'^[0-9]{1,5}$'}}}}
  },async(req,reply)=>{
+  const started=monotonicNow();
+  const budgetCheck=()=>{
+   if(monotonicNow()-started>=historyBudgetMs||req.raw.aborted||reply.raw.destroyed)
+    throw new Error('History request budget exhausted or disconnected');
+  };
   const {metric,from,to,resolution='auto',limit:limitText,units='metricwx',dataset='original'}=req.query;
   const limit=limitText===undefined?2000:Number(limitText);
   if(!Number.isSafeInteger(limit)||limit<1||limit>10000)
@@ -62,11 +69,12 @@ export function registerHistoryRoute(app:FastifyInstance,reader:ArchiveReader,li
   if(resolution==='raw'&&overRawRange)return bad(reply,req.id,'LIMIT_EXCEEDED','Raw history is limited to 31 days',422);
   if(rawCandidate){
    let rows:ArchiveRow[];
-   try{rows=await reader.history(metric,start,end,Math.min(limit+1,10001));}
+   try{budgetCheck();rows=await reader.history(metric,start,end,Math.min(limit+1,10001));budgetCheck();}
    catch{return bad(reply,req.id,'UPSTREAM_UNAVAILABLE','Archive unavailable',503);}
    if(rows.length<=limit){
     try{
      const result=rawHistoryPoints(metric,rows,start,end,units);
+     budgetCheck();
      if(resolution==='raw'||result.points.length<=limit){
       const digest=createHash('sha256').update(JSON.stringify(rows)).digest('hex').slice(0,20);
       return makeResponse('raw','sample',result.points,result.valid,digest);
@@ -109,8 +117,10 @@ export function registerHistoryRoute(app:FastifyInstance,reader:ArchiveReader,li
    if(longScan)longHourlyInFlight=true;
    try{
     for(let page=0;page<300;page++){
+     budgetCheck();
      const rows=reader.historyPage?await reader.historyPage(selectedMetrics,start,end,cursor,5000):
       await reader.history(metric,start,end,500001);
+     budgetCheck();
      for(const row of rows){
       if(row.dateTime<=cursor||row.dateTime>end)throw new HistoryValidationError('Invalid archive ordering');
       const rowStart=rowIsValid(row);
@@ -120,11 +130,13 @@ export function registerHistoryRoute(app:FastifyInstance,reader:ArchiveReader,li
       cursor=row.dateTime;scanned++;
       if(scanned>500000)throw new Error('Hourly input row limit exceeded');
      }
+     budgetCheck();
      if(!reader.historyPage||rows.length<5000)break;
      if(page===299)throw new Error('Hourly input paging limit exceeded');
     }
     groups.finish();
     const result=hourlyHistoryPoints(metric,aggregation,buckets,start,end,units,conflicted);
+    budgetCheck();
     return makeResponse('hourly',aggregation,result.points,result.valid,digest.digest('hex').slice(0,20));
    }catch(error){
     const message=error instanceof Error?error.message:'';
@@ -145,9 +157,12 @@ export function registerHistoryRoute(app:FastifyInstance,reader:ArchiveReader,li
   if(dayCount>limit)return bad(reply,req.id,'LIMIT_EXCEEDED','Daily bucket count exceeds limit',422);
   if(!reader.dailySummaries)return bad(reply,req.id,'UPSTREAM_UNAVAILABLE','Daily summaries are unavailable',503);
   try{
+   budgetCheck();
    const rows=await reader.dailySummaries(metric,start,end,dayCount+1);
+   budgetCheck();
    if(rows.length>dayCount)return bad(reply,req.id,'UPSTREAM_UNAVAILABLE','Daily summary range returned extra rows',503);
    const result=dailyHistoryPoints(metric,policy.aggregation,rows,fromDate,toDate,units);
+   budgetCheck();
    const digest=createHash('sha256').update(JSON.stringify(rows)).digest('hex').slice(0,20);
    return makeResponse('daily',policy.aggregation,result.points,result.valid,digest);
   }catch{return bad(reply,req.id,'UPSTREAM_UNAVAILABLE','Daily summaries unavailable or invalid',503);}
