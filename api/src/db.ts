@@ -8,6 +8,20 @@ import {diagnosticHistoryColumns,signalHistoryLimit} from './signal-history.js';
 import {analysisColumns,analysisRowLimit} from './sensor-analysis.js';
 import {publiclySafeReading} from './units.js';
 
+/** Explicitly attested units of the daily tables, not a conversion of raw rows.
+ * Existing staging can retain legacy inference until the operator verifies units.
+ */
+export function configuredSummaryUnits(env:NodeJS.ProcessEnv=process.env):number|undefined{
+ const policy=env.WEATHER_DB_SUMMARY_UNITS_REQUIRED??'NO';
+ if(policy!=='YES'&&policy!=='NO')throw new Error('Invalid daily summary units policy');
+ const raw=env.WEATHER_DB_SUMMARY_US_UNITS;
+ if(raw===undefined){
+  if(policy==='YES')throw new Error('Attested daily summary units are required');
+  return undefined;
+ }
+ if(raw!=='1'&&raw!=='16'&&raw!=='17')throw new Error('Invalid daily summary units');
+ return Number(raw);
+}
 const required=(key:string):string=>{
  const val=process.env[key];
  if(!val)throw new Error('Missing staging database configuration '+key);
@@ -28,6 +42,7 @@ export function createMariaDbReader():ArchiveReader{
  const port=Number(process.env.WEATHER_DB_PORT||3306);
  if(!Number.isSafeInteger(port)||port<1||port>65535)throw new Error('Invalid database port');
  const ssl=resolveDatabaseTlsOptions();
+ const attestedSummaryUnits=configuredSummaryUnits();
  const pool=mariadb.createPool({
   host:required('WEATHER_DB_HOST'),port,database:schema,
   user:required('WEATHER_DB_USER'),password:required('WEATHER_DB_PASSWORD'),
@@ -42,6 +57,7 @@ export function createMariaDbReader():ArchiveReader{
  };
  let summaryUnitsPromise:Promise<number>|undefined;
  const summaryUnits=():Promise<number>=>{
+  if(attestedSummaryUnits!==undefined)return Promise.resolve(attestedSummaryUnits);
   summaryUnitsPromise??=(async()=>{
    const rows=await pool.query(`SELECT usUnits FROM ${table} ORDER BY dateTime ASC LIMIT 1`) as {usUnits:number}[];
    const value=Number(rows[0]?.usUnits);
