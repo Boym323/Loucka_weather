@@ -89,12 +89,14 @@ export class ArchiveObserver{
  private inFlight:Promise<void>|null=null;
  private initialized=false;
  private failures=0;
+ private lastExternalRevision:string|undefined;
  private readonly diagnostics=createSafeDiagnostics();
  private cursor=0;
  private latest:number|null=null;
  private known=new Map<number,string>();
  constructor(private readonly reader:ArchiveReader,private readonly hub:LiveHub,
-  private readonly now:()=>Date=()=>new Date()){}
+  private readonly now:()=>Date=()=>new Date(),
+  private readonly externalRevision?:()=>Promise<string|undefined>){}
  start(){if(this.running)return this.inFlight??Promise.resolve();this.running=true;return this.trackPoll();}
  // Drain an already-running read before closing the MariaDB pool.
  // Cancel only the timer: an in-flight SELECT cannot be safely aborted here.
@@ -114,6 +116,11 @@ export class ArchiveObserver{
   if(!this.running)return;
   try{
    await this.poll();
+   const external=await this.externalRevision?.();
+   if(external!==undefined&&external!==this.lastExternalRevision){
+    this.lastExternalRevision=external;
+    this.hub.publishReset(Math.floor(this.now().getTime()/1000));
+   }
    if(this.failures>0)this.diagnostics.record('archive_poll_recovered');
    this.failures=0;
   }catch{
