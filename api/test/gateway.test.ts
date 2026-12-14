@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {GatewayObserver,validatedSnapshot,gatewayReadings} from '../src/gateway.js';
 import {LiveHub} from '../src/live.js';
-import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {mkdtemp,writeFile,rm,symlink,unlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
@@ -83,4 +83,44 @@ test('public read-only gateway and monitor endpoints reflect source freshness wi
   assert.equal(monitor.json().components.gw3000.status,'fresh');
   assert.equal(monitor.json().components.archive.status,'missing');
  }finally{await app.close();}
+});
+
+test('physically impossible live fields are dropped, valid zero and boundary values remain',()=>{
+ const snapshot=validatedSnapshot({...fixture,readings:{
+  outTemp:0,inTemp:-274,outHumidity:101,inHumidity:100,soilMoisture1:-1,
+  windSpeed:-1,windGust:0,windDir:361,rainRate:-1,radiation:-1,UV:-1,pm25_1:-1,pressure:0,barometer:1000
+ }},Date.parse(now));
+ assert.ok(snapshot);
+ assert.deepEqual(snapshot.readings,{outTemp:0,inHumidity:100,windGust:0,barometer:1000});
+ const boundary=validatedSnapshot({...fixture,readings:{outTemp:-20,outHumidity:0,windDir:360,windSpeed:0}},Date.parse(now));
+ assert.ok(boundary);
+ assert.equal(boundary.readings.windDir,360);
+ assert.equal(boundary.readings.windSpeed,0);
+ assert.equal(validatedSnapshot({...fixture,readings:{outTemp:0,windSpeed:-1,outHumidity:150}},Date.parse(now)),null);
+});
+test('observer bounds file bytes, rejects symlinks, and recovers with a valid regular snapshot',async()=>{
+ const folder=await mkdtemp(join(tmpdir(),'loucka-gw3000-bounded-'));
+ const file=join(folder,'latest.json'),other=join(folder,'other.json'),hub=new LiveHub();
+ const obs=new GatewayObserver(hub,file,()=>new Date(now));
+ hub.enableGateway();
+ const seen:string[]=[];
+ const unsubscribe=hub.subscribe(e=>seen.push(String(e.eventType)));
+ const json=JSON.stringify(fixture);
+ try{
+  await writeFile(file,json+' '.repeat(16385-Buffer.byteLength(json)));
+  await obs.poll();
+  assert.equal(seen.length,0);
+  await writeFile(other,json);
+  await unlink(file);
+  await symlink(other,file);
+  await obs.poll();
+  assert.equal(seen.length,0);
+  await unlink(file);
+  await writeFile(file,'not JSON');
+  await obs.poll();
+  assert.equal(seen.length,0);
+  await writeFile(file,json+' '.repeat(16384-Buffer.byteLength(json)));
+  await obs.poll();
+  assert.deepEqual(seen,['observation']);
+ }finally{unsubscribe();obs.stop();await rm(folder,{recursive:true,force:true});}
 });

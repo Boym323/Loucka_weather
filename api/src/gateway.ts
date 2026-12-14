@@ -1,7 +1,8 @@
 /** Optional LAN gateway snapshots. No SQL writes; bounded local JSON file only.
  * Not enabled until GW3000_LIVE_ENABLED=YES is explicitly set on the staging API.
  */
-import {readFile} from 'node:fs/promises';
+import {constants} from 'node:fs';
+import {open} from 'node:fs/promises';
 import {join} from 'node:path';
 import type {LiveHub} from './live.js';
 
@@ -20,6 +21,37 @@ const units:Record<string,string>={
  pm25_1:'microgram_per_cubic_meter',soilMoisture1:'percent'
 };
 export const LIVE_TTL_MS=120000;
+const MAX_SNAPSHOT_BYTES=16384;
+// Only reject physically impossible values, not merely unusual weather.
+// 360 degrees (north) is accepted as an equivalent endpoint to zero.
+function physicallyPossible(key:string,value:number):boolean{
+ switch(key){
+  case 'outHumidity':case 'inHumidity':case 'soilMoisture1':return value>=0&&value<=100;
+  case 'windDir':return value>=0&&value<=360;
+  case 'windSpeed':case 'windGust':case 'rainRate':case 'radiation':case 'UV':case 'pm25_1':return value>=0;
+  case 'barometer':case 'pressure':return value>0;
+  case 'outTemp':case 'inTemp':return value>=-273.15;
+  default:return false;
+ }
+}
+// The collector publishes a regular file atomically. Open once, reject links
+// and special files, and cap bytes read even if the opened file grows.
+async function readSnapshot(path:string):Promise<string|null>{
+ const handle=await open(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
+ try{
+  const stat=await handle.stat();
+  if(!stat.isFile()||stat.size>MAX_SNAPSHOT_BYTES)return null;
+  const buffer=Buffer.alloc(MAX_SNAPSHOT_BYTES+1);
+  let length=0;
+  while(length<buffer.length){
+   const {bytesRead}=await handle.read(buffer,length,buffer.length-length,length);
+   if(bytesRead===0)break;
+   length+=bytesRead;
+  }
+  return length>MAX_SNAPSHOT_BYTES?null:buffer.subarray(0,length).toString('utf8');
+ }finally{await handle.close();}
+}
+
 export function validatedSnapshot(value:unknown,nowMs=Date.now()):GatewaySnapshot|null{
  if(!value||typeof value!=='object')return null;
  const data=value as Record<string,unknown>;
@@ -36,6 +68,7 @@ export function validatedSnapshot(value:unknown,nowMs=Date.now()):GatewaySnapsho
  const readings:Record<string,number>={};
  for(const [key,value] of Object.entries(raw)){
   if(!Object.hasOwn(units,key)||typeof value!=='number'||!Number.isFinite(value))continue;
+  if(!physicallyPossible(key,value))continue;
   readings[key]=value;
  }
  if(Object.keys(readings).length<3)return null;
@@ -58,8 +91,8 @@ export class GatewayObserver{
  async poll():Promise<void>{
   if(this.busy)return;this.busy=true;
   try{
-   const payload=await readFile(this.file,{encoding:'utf8'});
-   if(payload.length>16384)return;
+   const payload=await readSnapshot(this.file);
+   if(payload===null)return;
    const snapshot=validatedSnapshot(JSON.parse(payload),this.now().getTime());
    if(!snapshot)return;
    const received=Date.parse(snapshot.receivedAt);
