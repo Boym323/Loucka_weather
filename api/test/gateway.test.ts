@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {GatewayObserver,validatedSnapshot,gatewayReadings} from '../src/gateway.js';
 import {LiveHub} from '../src/live.js';
-import {mkdtemp,writeFile,rm,symlink,unlink} from 'node:fs/promises';
+import {mkdtemp,writeFile,rm,symlink,unlink,rename} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
@@ -123,4 +123,26 @@ test('observer bounds file bytes, rejects symlinks, and recovers with a valid re
   await obs.poll();
   assert.deepEqual(seen,['observation']);
  }finally{unsubscribe();obs.stop();await rm(folder,{recursive:true,force:true});}
+});
+
+test('NaN and infinities are omitted, invalid partial snapshot cannot refresh live TTL',()=>{
+ const partial=validatedSnapshot({...fixture,readings:{outTemp:0,outHumidity:0,windSpeed:0,windGust:NaN,pressure:Infinity,UV:-Infinity}},Date.parse(now));
+ assert.ok(partial);assert.deepEqual(partial.readings,{outTemp:0,outHumidity:0,windSpeed:0});
+ assert.equal(validatedSnapshot({...fixture,readings:{outTemp:0,windSpeed:NaN,pressure:Infinity}},Date.parse(now)),null);
+});
+test('atomic file replacement recovers valid observations; stop discards an in-flight poll',async t=>{
+ const folder=await mkdtemp(join(tmpdir(),'weather-gateway-life-'));
+ t.after(()=>rm(folder,{recursive:true,force:true}));
+ const file=join(folder,'latest.json'),next=join(folder,'next.json'),hub=new LiveHub();
+ const observer=new GatewayObserver(hub,file,()=>new Date(now));
+ hub.enableGateway();const seen:string[]=[];
+ hub.subscribe(e=>seen.push(String(e.receivedAt)));
+ await writeFile(file,JSON.stringify(fixture));
+ const pending=observer.poll();observer.stop();await pending;
+ assert.deepEqual(seen,[]);
+ await observer.poll();assert.deepEqual(seen,[now]);
+ const later=new Date(Date.parse(now)+1000).toISOString();
+ await writeFile(next,JSON.stringify({...fixture,receivedAt:later,observedAt:later}));
+ await rename(next,file);await observer.poll();await observer.poll();
+ assert.deepEqual(seen,[now,later]);observer.stop();
 });
