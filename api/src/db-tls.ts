@@ -6,9 +6,12 @@ import {readFileSync} from 'node:fs';
 export function resolveDatabaseTlsOptions(
  env:NodeJS.ProcessEnv=process.env
 ):{rejectUnauthorized:true;ca?:string}|undefined{
- const mode=(env.WEATHER_DB_TLS_MODE??'off').trim().toLowerCase();
+ const required=env.WEATHER_DB_TLS_REQUIRED??'NO';
+ if(required!=='YES'&&required!=='NO')throw new Error('WEATHER_DB_TLS_REQUIRED must be YES or NO');
+ const mode=(env.WEATHER_DB_TLS_MODE??(required==='YES'?'verify':'off')).trim().toLowerCase();
  const caFile=env.WEATHER_DB_TLS_CA_FILE?.trim();
  if(mode==='off'){
+  if(required==='YES')throw new Error('Verified database TLS is required by deployment policy');
   if(caFile)throw new Error('Database TLS CA requires WEATHER_DB_TLS_MODE=verify');
   return undefined;
  }
