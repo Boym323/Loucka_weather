@@ -13,6 +13,14 @@ const required=(key:string):string=>{
  if(!val)throw new Error('Missing staging database configuration '+key);
  return val;
 };
+/** Millisecond budget per SQL statement; MariaDB enforces it server-side. */
+export function databaseQueryTimeout(env:NodeJS.ProcessEnv=process.env):number{
+ const raw=env.WEATHER_DB_QUERY_TIMEOUT_MS??'10000';
+ if(!/^[0-9]+$/.test(raw))throw new Error('Invalid database query timeout');
+ const value=Number(raw);
+ if(!Number.isSafeInteger(value)||value<100||value>60000)throw new Error('Invalid database query timeout');
+ return value;
+}
 export function createMariaDbReader():ArchiveReader{
  if(process.env.WEATHER_STAGING_ENABLED!=='YES')throw new Error('Staging is not enabled');
  const schema=required('WEATHER_DB_SCHEMA');
@@ -23,7 +31,7 @@ export function createMariaDbReader():ArchiveReader{
  const pool=mariadb.createPool({
   host:required('WEATHER_DB_HOST'),port,database:schema,
   user:required('WEATHER_DB_USER'),password:required('WEATHER_DB_PASSWORD'),
-  connectionLimit:2,connectTimeout:3000,acquireTimeout:5000
+  connectionLimit:2,connectTimeout:3000,acquireTimeout:5000,queryTimeout:databaseQueryTimeout()
   ,...(ssl?{ssl}:{})
  });
  const table='`'+schema+'`.`archive`';
