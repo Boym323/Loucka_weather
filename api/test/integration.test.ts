@@ -83,4 +83,20 @@ test('synthetic WeeWX archive on ephemeral MariaDB, SELECT-only adapter and time
   user:'ci_reader',password:'ci_pwd_fixture',database:SCHEMA,connectionLimit:1});
  t.after(()=>ro.end());
  await assert.rejects(ro.query("INSERT INTO `weewx_api_ci_fixture`.`archive` (dateTime, usUnits, `interval`) VALUES (1,1,5)"));
+ // Strict runtime policy must work on the actual disposable MariaDB fixture.
+ process.env.WEATHER_DB_STRICT_READONLY='YES';
+ t.after(()=>{delete process.env.WEATHER_DB_STRICT_READONLY;});
+ const strict=createMariaDbReader();
+ t.after(()=>strict.close?.());
+ assert.equal((await strict.latest(1793520000))?.dateTime,1793520000);
+ // A column write privilege is prohibited even outside the primary SELECT grant.
+ await admin.query("CREATE USER IF NOT EXISTS 'ci_excess'@'%' IDENTIFIED BY 'ci_pwd_fixture'");
+ await admin.query("GRANT SELECT ON `weewx_api_ci_fixture`.* TO 'ci_excess'@'%'");
+ await admin.query("GRANT UPDATE (outTemp) ON `weewx_api_ci_fixture`.`archive` TO 'ci_excess'@'%'");
+ process.env.WEATHER_DB_USER='ci_excess';
+ const excessive=createMariaDbReader();
+ t.after(()=>excessive.close?.());
+ await assert.rejects(excessive.latest(1793520000),/strict read-only policy/);
+ process.env.WEATHER_DB_USER='ci_reader';
+
 });
