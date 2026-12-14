@@ -14,6 +14,9 @@ import {bad,conditional,commonQuery} from './http-contract.js';
 type Dataset='original'|'approved';
 type CurrentQuery={asOf?:string;units?:OutputUnits;dataset?:Dataset};
 type LiveQuery={units?:OutputUnits};
+// Preserve the existing /current archival freshness contract across SSE and HTTP.
+const ARCHIVE_STALE_SECONDS=900;
+export const archiveIsStale=(dateTime:number,nowMs:number):boolean=>nowMs/1000-dateTime>ARCHIVE_STALE_SECONDS;
 type QualityObservationsQuery={metric?:string;from?:string;to?:string;units?:OutputUnits;
  limit?:string;dataset?:Dataset};
 
@@ -56,7 +59,7 @@ export function registerObservationRoutes(app:FastifyInstance,reader:ArchiveRead
     readings:gatewayReadings(gateway)});
    let row=liveHub.latestObservation;
    let readings:unknown={},state:'archive_fallback'|'stale'|'unavailable'=row?
-    (now().getTime()/1000-row.dateTime>120?'stale':'archive_fallback'):'unavailable';
+    (archiveIsStale(row.dateTime,now().getTime())?'stale':'archive_fallback'):'unavailable';
    if(row){try{readings=readingsFromRow(row,units);}catch{row=null;state='unavailable';}}
    const payload={schemaVersion:'1' as const,eventType,eventId:'',observedAt:row?utcIso(row.dateTime):null,
     emittedAt:now().toISOString(),units,state,readings,reason:row?null:'Archive snapshot unavailable'};
@@ -91,7 +94,7 @@ export function registerObservationRoutes(app:FastifyInstance,reader:ArchiveRead
    const readings=readingsFromRow(row,units);
    const fingerprint=createHash('sha256').update(JSON.stringify(row)).digest('hex').slice(0,16);
    return conditional(req,reply,{schemaVersion:'1',observedAt:utcIso(row.dateTime),
-    stale:now().getTime()/1000-row.dateTime>900,archiveIntervalMinutes:row.interval,
+    stale:archiveIsStale(row.dateTime,now().getTime()),archiveIntervalMinutes:row.interval,
     readings,units,dataset,qcStatus:'original_unverified',extremaVerified:false,dataRevision:`archive-${revisionAtStart??'unobserved'}-${fingerprint}`});
   }catch{return bad(reply,req.id,'UPSTREAM_UNAVAILABLE','Unsupported archived observation',503);}
  });
