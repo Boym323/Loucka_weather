@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-14 – Stabilizace po statickém auditu
+- Sloučeno: PR #243–254 (12 oprav). Omezení dlouhých historických dotazů a SQL deadline, SSE jednotky/čerstvost, validace a bounded GW3000 soubor, single-flight a revizní cache, timeout klienta, TLS a explicitní jednotky denních souhrnů, read-only atestace oprávnění a opt-in bezpečná diagnostika. Všechny samostatné PR CI PASS včetně konfliktů #246/#253 po jejich opravě; kombinovaný post-merge CI a exact DEV ještě ověřit. Žádné přímé změny grantů, DB, původního WeeWX ani produkčního přepnutí. Operátorské brány #223/#69 zůstávají. Navazující #256–258: CI pinning, revizní marker a dlouhodobé stránkování; stav dle GitHub PR.
+
 ## 2026-11-28 – Odložený ECharts engine pro podrobný klimatologický atlas
 - ClimateDashboard, YearComparison a AllYearsTemperature již staticky neimportují ECharts runtime; sdílený engine se importuje až při existujícím IntersectionObserver/manual load, paralelně s daty. Před zavřeným expert panelem nevznikají instance SVG; kontrola abortu po importu a optional dispose. Nový unit a Chromium regrese síťového importu a skutečného renderu po otevření. Základní build inventura #218: největší JS 483171 B raw / 163116 B gzip odhad, měřený runtime dopad nového kandidáta zatím neověřen. Navazuje na #220; CI/DEV pending, bez změn API/DB/produkce.
 
