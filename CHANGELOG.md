@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-14 – Stabilizace po statickém auditu
+- Navazující integrace: #256, #257, #258, #260, #261 a #262 sloučeny po zeleném CI. Přesná Actions SHA ve třech workflows, opt-in marker historických revizí, stránkování denních souhrnů, strict runtime DB gate včetně izolované MariaDB regrese, omezení rekordové cache a korektní lifecycle GW3000. #263 a #264 zůstávají kandidáty podle stavu GitHub PR. Šest implementačních issues uzavřeno (#231/#233/#236/#237/#240/#241); ostatní vyžadují další CI, izolovaná měření, provozní atestaci nebo zapojení. Bez přímých zásahů do DB či produkce; exact DEV ověřit samostatně.
 - Sloučeno: PR #243–254 (12 oprav). Omezení dlouhých historických dotazů a SQL deadline, SSE jednotky/čerstvost, validace a bounded GW3000 soubor, single-flight a revizní cache, timeout klienta, TLS a explicitní jednotky denních souhrnů, read-only atestace oprávnění a opt-in bezpečná diagnostika. Všechny samostatné PR CI PASS včetně konfliktů #246/#253 po jejich opravě; kombinovaný post-merge CI a exact DEV ještě ověřit. Žádné přímé změny grantů, DB, původního WeeWX ani produkčního přepnutí. Operátorské brány #223/#69 zůstávají. Navazující #256–258: CI pinning, revizní marker a dlouhodobé stránkování; stav dle GitHub PR.
 
 ## 2026-11-28 – Odložený ECharts engine pro podrobný klimatologický atlas
