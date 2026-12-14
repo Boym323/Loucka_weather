@@ -85,14 +85,16 @@ export class GatewayObserver{
  private timer:ReturnType<typeof setInterval>|undefined;
  private lastStamp='';
  private busy=false;
+ private generation=0;
  constructor(private readonly hub:LiveHub,
   private readonly file=join(process.env.LOUCKA_LIVE_DIR||'/var/lib/loucka-live','latest.json'),
   private readonly now:()=>Date=()=>new Date()){}
  async poll():Promise<void>{
   if(this.busy)return;this.busy=true;
+  const generation=this.generation;
   try{
    const payload=await readSnapshot(this.file);
-   if(payload===null)return;
+   if(payload===null||generation!==this.generation)return;
    const snapshot=validatedSnapshot(JSON.parse(payload),this.now().getTime());
    if(!snapshot)return;
    const received=Date.parse(snapshot.receivedAt);
@@ -106,10 +108,11 @@ export class GatewayObserver{
   finally{this.busy=false;}
  }
  start(){
+  if(this.timer)return;
   this.hub.enableGateway();
   void this.poll();
   this.timer=setInterval(()=>void this.poll(),2500);
   this.timer.unref();
  }
- stop(){if(this.timer){clearInterval(this.timer);this.timer=undefined;}}
+ stop(){this.generation++;if(this.timer){clearInterval(this.timer);this.timer=undefined;}}
 }
