@@ -9,6 +9,7 @@ import {localMidnight,localDateAt} from './calendar-time.js';
 import {hasUnverifiedLightningMapping} from './lightning-publication.js';
 import {climateRecordsFromDaily} from './records.js';
 import {DayScopedCache} from './records-cache.js';
+import {BoundedRefreshCache} from './bounded-refresh-cache.js';
 import {consolidateAnnualSummaries} from './climate-consolidation.js';
 import {buildTemperatureDays} from './temperature-years.js';
 import {originalAnnualAggregateHeld} from './sensor-publication-qc.js';
@@ -24,8 +25,7 @@ export function registerClimateRoutes(app:FastifyInstance,reader:ArchiveReader,n
  // All historical years in a single request; bounded, SELECT-only and cache-coalesced.
  // The source is ORIGINAL WeeWX daily summaries, never approved reconstruction.
  type TemperatureYearsQuery={units?:'metricwx';dataset?:Dataset};
- let temperatureYearsCache:
-  {key:string;expires:number;load:Promise<unknown>}|undefined;
+ const temperatureYearsCache=new BoundedRefreshCache<unknown>(1,900000);
  app.get<{Querystring:TemperatureYearsQuery}>('/api/v1/climate/temperature-years',{
   schema:{querystring:{type:'object',additionalProperties:false,properties:{
    units:{type:'string',enum:['metricwx']},
@@ -44,11 +44,8 @@ export function registerClimateRoutes(app:FastifyInstance,reader:ArchiveReader,n
    Date.parse('2009-01-01T00:00:00Z'))/86400000);
   if(days<1||days>7500)
    return bad(reply,req.id,'LIMIT_EXCEEDED','Historical range exceeds bounded reader limit',422);
-  const key=today,at=Date.now();
-  let load=temperatureYearsCache?.key===key&&temperatureYearsCache.expires>at?
-   temperatureYearsCache.load:null;
-  if(!load){
-   load=(async()=>{
+  const key=today;
+  const load=temperatureYearsCache.get(key,async()=>{
     const rows=await reader.dailySummaries!('outTemp',from,until,days+1);
     if(rows.length>days)throw new Error('Truncated temperature daily source');
     const points=buildTemperatureDays({
@@ -61,19 +58,16 @@ export function registerClimateRoutes(app:FastifyInstance,reader:ArchiveReader,n
      dataRevision:'temp-years-'+createHash('sha256').update(JSON.stringify(rows)).digest('hex').slice(0,20),
      points,
      description:'Daily time-weighted means from original WeeWX summaries. Missing dates are not zero-filled; reference stations are not substituted.'};
-   })();
-   temperatureYearsCache={key,expires:at+15*60_000,load};
-  }
+   });
   try{return conditional(req,reply,await load,'public, max-age=300');}
   catch{
-   if(temperatureYearsCache?.load===load)temperatureYearsCache=undefined;
    return bad(reply,req.id,'UPSTREAM_UNAVAILABLE','Temperature year-series could not be verified',503);
   }
  });
 
  // Single bounded scan, one selected metric, all calendar years; no database writes.
  type AnnualMatrixQuery={metric?:string;units?:OutputUnits;dataset?:Dataset};
- const annualCache=new Map<string,{expires:number;load:Promise<unknown>}>();
+ const annualCache=new BoundedRefreshCache<unknown>(12,900000);
  app.get<{Querystring:AnnualMatrixQuery}>('/api/v1/climate/annual-matrix',{
   schema:{querystring:{...commonQuery,required:['metric'],
    properties:{...commonQuery.properties,metric:{type:'string'}}}}
@@ -95,10 +89,8 @@ export function registerClimateRoutes(app:FastifyInstance,reader:ArchiveReader,n
   const n=Math.round((Date.parse(today+'T00:00:00Z')-
    Date.parse('2009-01-01T00:00:00Z'))/86400000);
   if(n<0||n>7500)return bad(reply,req.id,'LIMIT_EXCEEDED','Range exceeds safe limit',422);
-  const key=metric+'|'+units+'|'+today,at=Date.now(),existing=annualCache.get(key);
-  let load=existing&&existing.expires>at?existing.load:null;
-  if(!load){
-   load=(async()=>{
+  const key=metric+'|'+units+'|'+today;
+  const load=annualCache.get(key,async()=>{
     const rows=await reader.dailySummaries!(metric,first,until,n+1);
     if(rows.length>n)throw new Error('Truncated daily consolidation');
     const years=consolidateAnnualSummaries({rows,startYear:2009,currentDate:today,
@@ -111,16 +103,9 @@ export function registerClimateRoutes(app:FastifyInstance,reader:ArchiveReader,n
      dataRevision:'annual-'+createHash('sha256').update(JSON.stringify(rows)).digest('hex').slice(0,20),
      years,
      disclaimer:'Original WeeWX daily summaries; reconstruction and reference data are not published as approved.'};
-   })();
-   annualCache.set(key,{expires:at+900000,load});
-   if(annualCache.size>12){
-    const oldest=annualCache.keys().next().value;
-    if(oldest!==undefined)annualCache.delete(oldest);
-   }
-  }
+   });
   try{return conditional(req,reply,await load,'public, max-age=300');}
   catch{
-   annualCache.delete(key);
    return bad(reply,req.id,'UPSTREAM_UNAVAILABLE','Cannot consolidate daily summaries',503);
   }
  });
@@ -130,7 +115,7 @@ export function registerClimateRoutes(app:FastifyInstance,reader:ArchiveReader,n
  // exactly three bounded SELECT-only day-summary reads. All aggregation is the
  // same server-side WeeWX routine used by /statistics/{monthly,yearly}.
  type ClimateDashboardQuery={year?:string;units?:OutputUnits;dataset?:Dataset};
- const dashboardCache=new Map<string,{expires:number;load:Promise<unknown>}>();
+ const dashboardCache=new BoundedRefreshCache<unknown>(10,300000);
  app.get<{Querystring:ClimateDashboardQuery}>('/api/v1/climate/dashboard',{
   schema:{querystring:{...commonQuery,required:['year'],
    properties:{...commonQuery.properties,year:{type:'string'}}}}
@@ -155,10 +140,7 @@ export function registerClimateRoutes(app:FastifyInstance,reader:ArchiveReader,n
   if(start===null||end===null||end<=start||days<1||days>2600)
    return bad(reply,req.id,'LIMIT_EXCEEDED','Requested annual span is not supported',422);
   const cacheKey=label+'|'+units+'|'+currentDate;
-  const at=Date.now(),existing=dashboardCache.get(cacheKey);
-  let load=existing&&existing.expires>at?existing.load:null;
-  if(!load){
-   load=(async()=>{
+  const load=dashboardCache.get(cacheKey,async()=>{
     const buildStarted=performance.now();
     const selectedMetrics=['outTemp','rain','windSpeed'] as const;
     const readMs:Partial<Record<(typeof selectedMetrics)[number],number>>={};
@@ -269,16 +251,9 @@ export function registerClimateRoutes(app:FastifyInstance,reader:ArchiveReader,n
       rssMiB:mib(memory.rss),heapUsedMiB:mib(memory.heapUsed)}));
     }
     return result;
-   })();
-   dashboardCache.set(cacheKey,{expires:at+300000,load});
-   if(dashboardCache.size>10){
-    const oldest=dashboardCache.keys().next().value;
-    if(oldest!==undefined)dashboardCache.delete(oldest);
-   }
-  }
+   });
   try{return conditional(req,reply,await load,'public, max-age=120');}
   catch{
-   dashboardCache.delete(cacheKey);
    return bad(reply,req.id,'UPSTREAM_UNAVAILABLE','Climate dashboard could not be verified',503);
   }
  });
