@@ -4,7 +4,7 @@ import type {ArchiveReader,ArchiveRow} from './store.js';
 import {isMetric} from './metrics.js';
 import {serializeSse} from './live.js';
 import type {LiveHub} from './live.js';
-import {readingsFromRow,outputUnit} from './units.js';
+import {readingsFromRow,outputUnit,converted} from './units.js';
 import type {OutputUnits} from './units.js';
 import {epoch,utcIso} from './calendar-time.js';
 import {gatewayReadings} from './gateway.js';
@@ -19,6 +19,23 @@ const ARCHIVE_STALE_SECONDS=900;
 export const archiveIsStale=(dateTime:number,nowMs:number):boolean=>nowMs/1000-dateTime>ARCHIVE_STALE_SECONDS;
 type QualityObservationsQuery={metric?:string;from?:string;to?:string;units?:OutputUnits;
  limit?:string;dataset?:Dataset};
+
+type StreamEvent=Parameters<typeof serializeSse>[0];
+// The hub and replay buffer store canonical metricwx events. Convert at the
+// connection boundary without mutating shared history or event identities.
+export function streamEventUnits(event:StreamEvent,target:OutputUnits):StreamEvent{
+ if(event.units!=='metricwx'||target==='metricwx')return event;
+ if(event.source!=='gw3000_live')return event.eventType==='reset'?{...event,units:target}:event;
+ const source=event.readings as ReturnType<typeof gatewayReadings>;
+ const readings=Object.fromEntries(Object.entries(source).map(([name,reading])=>{
+  if(!['degC','meter_per_second','mm_per_hour','hPa'].includes(reading.unit)||!isMetric(name))
+   return [name,reading];
+  const result=converted(name,reading.value,17,target);
+  // Retain original wire labels when the physical unit does not change.
+  return [name,{...reading,value:result.value,unit:result.unit===outputUnit(name,'metricwx')?reading.unit:result.unit}];
+ }));
+ return {...event,units:target,readings};
+}
 
 /** Current archive, bounded original QC and live SSE. Each registration owns
  * its live connections and drains them on the existing app's preClose hook.
@@ -46,13 +63,13 @@ export function registerObservationRoutes(app:FastifyInstance,reader:ArchiveRead
   const close=()=>{if(closed)return;closed=true;if(heartbeat)clearInterval(heartbeat);unsubscribe();sseConnections.delete(close);if(!raw.destroyed)raw.end();};
   const write=(event:Parameters<typeof serializeSse>[0])=>{
    if(closed)return;
-   try{if(!raw.write(serializeSse(event)))close();}catch{close();}
+   try{if(!raw.write(serializeSse(streamEventUnits(event,units))))close();}catch{close();}
   };
   raw.once('close',close);
   sseConnections.add(close);
   unsubscribe=liveHub.subscribe(write);
   const snapshot=(eventType:'snapshot'|'reset')=>{
-   const gateway=units==='metricwx'?liveHub.getGateway(now().getTime()):null;
+   const gateway=liveHub.getGateway(now().getTime());
    if(gateway)return liveHub.createLiveEvent({eventType,observedAt:gateway.observedAt,
     receivedAt:gateway.receivedAt,emittedAt:now().toISOString(),units:'metricwx',
     state:'live',source:'gw3000_live',timestampMeaning:gateway.timestampMeaning??'device_reported',
