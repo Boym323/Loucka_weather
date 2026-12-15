@@ -49,3 +49,17 @@ test('daily validation rejects invalid duration, extrema and ordering',()=>{
  assert.throws(()=>dailyHistoryPoints('outTemp','mean',[a,a],'2026-01-01','2026-01-03','metricwx'),/Invalid daily summary boundaries or ordering/);
  assert.throws(()=>dailyHistoryPoints('outTemp','mean',[{...a,dateTime:a.dateTime+60}],'2026-01-01','2026-01-03','metricwx'),/Invalid daily summary boundaries or ordering/);
 });
+
+test('daily aggregations fail closed when source summary units differ',()=>{
+ const a=row('2026-01-01',{usUnits:1}),b=row('2026-01-02',{usUnits:17});
+ for(const [metric,aggregation] of [['outTemp','mean'],['windSpeed','max'],['rain','sum']] as const)
+  assert.throws(()=>aggregateSummaryRows(metric,aggregation,[a,b],'metricwx'),/Mixed daily summary units/);
+});
+test('homogeneous summary units yield equivalent physical temperature, wind and rainfall',()=>{
+ for(const [usUnits,temp,wind,rain] of [[1,50,10/.44704,10/25.4],[16,10,36,1],[17,10,10,10]]){
+  const sample=(value:number)=>row('2026-01-01',{usUnits,min:value,max:value,wsum:value*600,sum:value});
+  assert.ok(Math.abs(aggregateSummaryRows('outTemp','mean',[sample(temp)],'metricwx').value!-10)<1e-8);
+  assert.ok(Math.abs(aggregateSummaryRows('windSpeed','mean',[sample(wind)],'metricwx').value!-10)<1e-8);
+  assert.ok(Math.abs(aggregateSummaryRows('rain','sum',[sample(rain)],'metricwx').value!-10)<1e-8);
+ }
+});
