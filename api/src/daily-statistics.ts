@@ -45,6 +45,8 @@ export function dailyHistoryPoints(metric:Metric,aggregation:Aggregation,rows:Da
  return {points,valid};
 }
 export function aggregateSummaryRows(metric:Metric,aggregation:string,rows:DailySummaryRow[],units:OutputUnits){
+ // Aggregate only one attested source unit system; raw sums and extrema are not comparable across units.
+ if(rows.some(row=>row.usUnits!==rows[0]?.usUnits))throw Error('Mixed daily summary units');
  for(const row of rows){
   if(!Number.isSafeInteger(row.dateTime)||row.dateTime<0||(row.usUnits!==1&&row.usUnits!==16&&row.usUnits!==17))
    throw new Error('Invalid daily summary metadata');
