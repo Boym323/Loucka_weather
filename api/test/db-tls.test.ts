@@ -1,4 +1,5 @@
 import {test} from 'node:test';
+import {getCACertificates} from 'node:tls';
 import assert from 'node:assert/strict';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -15,9 +16,9 @@ test('database TLS is opt-in for existing staging deployments',()=>{
 
 test('verified mode uses Node certificate validation and rejects unknown modes',()=>{
  assert.deepEqual(resolveDatabaseTlsOptions({WEATHER_DB_TLS_MODE:'verify'}),
-  {rejectUnauthorized:true});
+  {rejectUnauthorized:true,ca:getCACertificates('default')});
  assert.deepEqual(resolveDatabaseTlsOptions({WEATHER_DB_TLS_MODE:' VERIFY '}),
-  {rejectUnauthorized:true});
+  {rejectUnauthorized:true,ca:getCACertificates('default')});
  for(const mode of ['yes','required','insecure','']){
   assert.throws(()=>resolveDatabaseTlsOptions({WEATHER_DB_TLS_MODE:mode}),
    /must be off or verify/);
@@ -49,8 +50,8 @@ test('database TLS CA input fails closed when unreadable or relative',()=>{
 });
 
 test('required TLS policy defaults to verified TLS and cannot be disabled by mode',()=>{
- assert.deepEqual(resolveDatabaseTlsOptions({WEATHER_DB_TLS_REQUIRED:'YES'}),{rejectUnauthorized:true});
- assert.deepEqual(resolveDatabaseTlsOptions({WEATHER_DB_TLS_REQUIRED:'YES',WEATHER_DB_TLS_MODE:'verify'}),{rejectUnauthorized:true});
+ assert.deepEqual(resolveDatabaseTlsOptions({WEATHER_DB_TLS_REQUIRED:'YES'}),{rejectUnauthorized:true,ca:getCACertificates('default')});
+ assert.deepEqual(resolveDatabaseTlsOptions({WEATHER_DB_TLS_REQUIRED:'YES',WEATHER_DB_TLS_MODE:'verify'}),{rejectUnauthorized:true,ca:getCACertificates('default')});
  assert.throws(()=>resolveDatabaseTlsOptions({WEATHER_DB_TLS_REQUIRED:'YES',WEATHER_DB_TLS_MODE:'off'}),/required by deployment policy/);
  assert.throws(()=>resolveDatabaseTlsOptions({WEATHER_DB_TLS_REQUIRED:'maybe'}),/must be YES or NO/);
  assert.equal(resolveDatabaseTlsOptions({WEATHER_DB_TLS_REQUIRED:'NO'}),undefined);

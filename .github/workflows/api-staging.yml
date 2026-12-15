@@ -70,3 +70,40 @@ jobs:
         working-directory: api
         env:
           WEATHER_TEST_LOCAL_FIXTURE: 'YES'
+
+  isolated-mariadb-tls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: '24' }
+      - name: Create ephemeral fixture certificates and TLS-only MariaDB
+        run: |
+          set -eu
+          dir="$RUNNER_TEMP/weather-db-tls"
+          mkdir -m 755 "$dir"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=Weather CI fixture CA' -keyout "$dir/ca.key" -out "$dir/ca.pem"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=Weather CI unrelated CA' -keyout "$dir/wrong.key" -out "$dir/wrong.pem"
+          openssl req -newkey rsa:2048 -nodes -subj '/CN=127.0.0.1' -keyout "$dir/server.key" -out "$dir/server.csr"
+          printf '%s\n' 'subjectAltName=IP:127.0.0.1,DNS:localhost' 'extendedKeyUsage=serverAuth' > "$dir/extensions"
+          openssl x509 -req -in "$dir/server.csr" -CA "$dir/ca.pem" -CAkey "$dir/ca.key" -CAcreateserial -days 1 -extfile "$dir/extensions" -out "$dir/server.pem"
+          chmod 644 "$dir/server.key" "$dir/server.pem" "$dir/ca.pem"
+          docker run -d --name weather-ci-tls -p 127.0.0.1:3307:3306 -v "$dir:/tls:ro" -e MARIADB_ROOT_PASSWORD=root mariadb:11.8 --ssl-ca=/tls/ca.pem --ssl-cert=/tls/server.pem --ssl-key=/tls/server.key --require-secure-transport=ON
+          for i in $(seq 1 60); do
+            if docker exec weather-ci-tls healthcheck.sh --connect --innodb_initialized >/dev/null 2>&1; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - run: npm ci --no-audit --no-fund
+        working-directory: api
+      - name: Verify TLS-only readiness and trust failures on disposable database
+        working-directory: api
+        run: npm run build && node --test dist/test/db-tls-integration.test.js
+        env:
+          WEATHER_TEST_TLS_FIXTURE: 'YES'
+      - name: Remove disposable database and certificates
+        if: always()
+        run: |
+          docker rm -f weather-ci-tls || true
+          rm -rf "$RUNNER_TEMP/weather-db-tls"
