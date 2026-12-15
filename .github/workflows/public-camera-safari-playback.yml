@@ -1,0 +1,34 @@
+name: Public DEV Safari H264 playback
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "frontend/scripts/public-camera-safari-playback.py"
+      - ".github/workflows/public-camera-safari-playback.yml"
+permissions:
+  contents: read
+concurrency:
+  group: loucka-camera-safari-playback
+  cancel-in-progress: true
+jobs:
+  safari:
+    runs-on: macos-15
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Enable actual Safari WebDriver on ephemeral runner
+        run: |
+          set -eu
+          /usr/bin/safaridriver --version
+          sudo /usr/bin/safaridriver --enable
+          /usr/bin/safaridriver --port 4445 > "$RUNNER_TEMP/safaridriver.log" 2>&1 &
+          for i in $(seq 1 20); do
+            if curl --silent --fail http://127.0.0.1:4445/status >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          echo "Safari WebDriver not available"
+          exit 1
+      - name: Verify actual Safari H264 decoding and seek on stable DEV
+        run: |
+          python3 -m py_compile frontend/scripts/public-camera-safari-playback.py
+          python3 frontend/scripts/public-camera-safari-playback.py
