@@ -1,0 +1,31 @@
+name: Browser tooling lockfile evidence (temporary)
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/browser-tool-lock-evidence.yml"
+permissions:
+  contents: read
+jobs:
+  lockfile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+      - name: Generate exact npm lock changes without executing lifecycle scripts
+        working-directory: frontend
+        run: |
+          npm install --package-lock-only --ignore-scripts --save-dev --save-exact --no-audit --no-fund playwright@1.56.1 axe-core@4.14.0
+          node -e 'const p=require("./package-lock.json"); console.log("BROWSER_LOCK_EVIDENCE="+JSON.stringify({root:p.packages[""],packages:Object.fromEntries(Object.entries(p.packages).filter(([k])=>/node_modules\/(playwright|playwright-core|axe-core|fsevents)$/.test(k)))}))'
+          git diff -- package.json package-lock.json
+      - name: Upload generated manifest and lockfile
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: browser-tool-lock-evidence
+          path: |
+            frontend/package.json
+            frontend/package-lock.json
+          retention-days: 7
+          if-no-files-found: error
