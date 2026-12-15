@@ -56,7 +56,7 @@ test('daily aggregations fail closed when source summary units differ',()=>{
   assert.throws(()=>aggregateSummaryRows(metric,aggregation,[a,b],'metricwx'),/Mixed daily summary units/);
 });
 test('homogeneous summary units yield equivalent physical temperature, wind and rainfall',()=>{
- for(const [usUnits,temp,wind,rain] of [[1,50,10/.44704,10/25.4],[16,10,36,1],[17,10,10,10]]){
+ for(const [usUnits,temp,wind,rain] of [[1,50,10/.44704,10/25.4],[16,10,36,1],[17,10,10,10]] as const){
   const sample=(value:number)=>row('2026-01-01',{usUnits,min:value,max:value,wsum:value*600,sum:value});
   assert.ok(Math.abs(aggregateSummaryRows('outTemp','mean',[sample(temp)],'metricwx').value!-10)<1e-8);
   assert.ok(Math.abs(aggregateSummaryRows('windSpeed','mean',[sample(wind)],'metricwx').value!-10)<1e-8);
