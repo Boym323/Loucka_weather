@@ -22,7 +22,7 @@ test('attested summary units are independent of mixed raw archive units',{skip:!
  const prior=Object.fromEntries(keys.map(k=>[k,process.env[k]]));t.after(()=>{for(const k of keys){if(prior[k]===undefined)delete process.env[k];else process.env[k]=prior[k];}});
  Object.assign(process.env,{WEATHER_STAGING_ENABLED:'YES',WEATHER_DB_HOST:'127.0.0.1',WEATHER_DB_PORT:'3306',WEATHER_DB_SCHEMA:schema,
   WEATHER_DB_USER:'weather_summary_reader',WEATHER_DB_PASSWORD:'fixture_only',WEATHER_DB_SUMMARY_UNITS_REQUIRED:'YES'});
- for(const [usUnits,temp,wind,rain] of [[1,50,10/.44704,10/25.4],[16,10,36,1],[17,10,10,10]]){
+ for(const [usUnits,temp,wind,rain] of [[1,50,10/.44704,10/25.4],[16,10,36,1],[17,10,10,10]] as const){
   for(const [table,value] of [['archive_day_outTemp',temp],['archive_day_wind',wind],['archive_day_rain',rain]] as const){
    await admin.query('DELETE FROM weather_summary_ci_fixture.'+table);
    await admin.query('INSERT INTO weather_summary_ci_fixture.'+table+' VALUES (0,?,300,?,600,?,2,?,600)',[value,value,value,Number(value)*600]);
