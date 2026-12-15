@@ -59,3 +59,17 @@ test('gateway and marker diagnostics report failures and recovery without leakin
   assert.ok(lines.some(line=>line.includes(category)),category);
  assert.equal(lines.join('').includes('PRIVATE_FIXTURE_SECRET'),false);
 });
+
+test('bulk and climate cache telemetry only accepts bounded numeric values and fixed categories',async()=>{
+ const {BoundedRefreshCache}=await import('../src/bounded-refresh-cache.js');
+ let now=0;const lines:string[]=[];
+ const d=new SafeDiagnostics(true,()=>now,line=>lines.push(line),100);
+ d.observeBulk({outcome:'ok',waitMs:2,elapsedMs:10,bulkRunning:1,bulkQueued:3,poolActive:2,poolQueued:0});
+ d.observeBulk({outcome:'rejected',waitMs:3,elapsedMs:3,bulkRunning:1,bulkQueued:12,poolActive:2,poolQueued:1});
+ now=100;d.observeBulk({outcome:'failed',waitMs:1,elapsedMs:9,bulkRunning:0,bulkQueued:0,poolActive:1,poolQueued:0});
+ const metrics=JSON.parse(lines[1]!);assert.equal(metrics.event,'weather_api_bulk_window');assert.equal(metrics.rejected,1);assert.equal(metrics.failed,1);assert.equal(metrics.maxBulkQueued,12);
+ const cache=new BoundedRefreshCache<number>(1,1000,()=>now,event=>d.record(event));
+ await cache.get('PRIVATE_FIXTURE_SECRET',async()=>42);await cache.get('PRIVATE_FIXTURE_SECRET',async()=>99);
+ assert.ok(lines.some(x=>x.includes('climate_cache_hit')));assert.ok(lines.some(x=>x.includes('climate_cache_miss')));
+ assert.equal(lines.join('').includes('PRIVATE_FIXTURE_SECRET'),false);
+});
