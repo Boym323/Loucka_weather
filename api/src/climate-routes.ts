@@ -1,6 +1,8 @@
 import {createHash} from 'node:crypto';
 import type {FastifyInstance} from 'fastify';
 import type {LiveHub} from './live.js';
+import {createSafeDiagnostics} from './safe-diagnostics.js';
+import type {ClimateCacheEvent} from './safe-diagnostics.js';
 import type {ArchiveReader,DailySummaryRow} from './store.js';
 import {isMetric} from './metrics.js';
 import {converted,outputUnit} from './units.js';
@@ -23,13 +25,14 @@ type Dataset='original'|'approved';
  * Caches are scoped to each registration, not to the module or process.
  * Preserve existing bounds, fingerprints, query count and failure handling.
  */
-export function registerClimateRoutes(app:FastifyInstance,reader:ArchiveReader,now:()=>Date,hub?:LiveHub){
+export function registerClimateRoutes(app:FastifyInstance,reader:ArchiveReader,now:()=>Date,hub?:LiveHub,diagnostics=createSafeDiagnostics()){
+ const report=(event:ClimateCacheEvent)=>diagnostics.record(event);
  const revision=()=>hub?.historicalDataRevision??'unobserved';
  const consistent=(at:string)=>{if(revision()!==at)throw Error('Historical archive revision changed during query');};
  // All historical years in a single request; bounded, SELECT-only and cache-coalesced.
  // The source is ORIGINAL WeeWX daily summaries, never approved reconstruction.
  type TemperatureYearsQuery={units?:'metricwx';dataset?:Dataset};
- const temperatureYearsCache=new BoundedRefreshCache<unknown>(1,900000);
+ const temperatureYearsCache=new BoundedRefreshCache<unknown>(1,900000,()=>performance.now(),report);
  app.get<{Querystring:TemperatureYearsQuery}>('/api/v1/climate/temperature-years',{
   schema:{querystring:{type:'object',additionalProperties:false,properties:{
    units:{type:'string',enum:['metricwx']},
@@ -71,7 +74,7 @@ export function registerClimateRoutes(app:FastifyInstance,reader:ArchiveReader,n
 
  // Single bounded scan, one selected metric, all calendar years; no database writes.
  type AnnualMatrixQuery={metric?:string;units?:OutputUnits;dataset?:Dataset};
- const annualCache=new BoundedRefreshCache<unknown>(12,900000);
+ const annualCache=new BoundedRefreshCache<unknown>(12,900000,()=>performance.now(),report);
  app.get<{Querystring:AnnualMatrixQuery}>('/api/v1/climate/annual-matrix',{
   schema:{querystring:{...commonQuery,required:['metric'],
    properties:{...commonQuery.properties,metric:{type:'string'}}}}
@@ -119,7 +122,7 @@ export function registerClimateRoutes(app:FastifyInstance,reader:ArchiveReader,n
  // exactly three bounded SELECT-only day-summary reads. All aggregation is the
  // same server-side WeeWX routine used by /statistics/{monthly,yearly}.
  type ClimateDashboardQuery={year?:string;units?:OutputUnits;dataset?:Dataset};
- const dashboardCache=new BoundedRefreshCache<unknown>(10,300000);
+ const dashboardCache=new BoundedRefreshCache<unknown>(10,300000,()=>performance.now(),report);
  app.get<{Querystring:ClimateDashboardQuery}>('/api/v1/climate/dashboard',{
   schema:{querystring:{...commonQuery,required:['year'],
    properties:{...commonQuery.properties,year:{type:'string'}}}}
@@ -264,7 +267,7 @@ export function registerClimateRoutes(app:FastifyInstance,reader:ArchiveReader,n
 
  // Read-only provisional records for completed calendar days, never silently
  // promote original data to audited historical records.
- const recordsCache=new DayScopedCache<ReturnType<typeof climateRecordsFromDaily>>(20*60_000,60*60_000,()=>now().getTime());
+ const recordsCache=new DayScopedCache<ReturnType<typeof climateRecordsFromDaily>>(20*60_000,60*60_000,()=>now().getTime(),2,report);
  app.get('/api/v1/climate/records',async(req,reply)=>{
   if(!reader.dailySummaries)return bad(reply,req.id,'UPSTREAM_UNAVAILABLE','Daily summary tables unavailable',503);
   const nowMs=now().getTime();

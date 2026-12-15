@@ -6,7 +6,7 @@ import {GatewayObserver} from './gateway.js';
 import {configuredRevisionSource} from './archive-revision-marker.js';
 import {createSafeDiagnostics} from './safe-diagnostics.js';
 const diagnostics=createSafeDiagnostics();
-const reader=createMariaDbReader();
+const reader=createMariaDbReader(diagnostics);
 const liveHub=new LiveHub();
 const observer=new ArchiveObserver(reader,liveHub,()=>new Date(),configuredRevisionSource(),diagnostics);
 const gateway=new GatewayObserver(liveHub,undefined,()=>new Date(),diagnostics);

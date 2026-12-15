@@ -33,7 +33,7 @@ export function buildApp(reader:ArchiveReader,now:()=>Date=()=>new Date(),liveHu
   void reply.code(404).send(errorBody('NOT_FOUND','Unknown endpoint',req.id));
  });
  registerStationRoutes(app,reader,now,liveHub,sourceFiles,metadataCheckedAt);
- registerClimateRoutes(app,reader,now,liveHub);
+ registerClimateRoutes(app,reader,now,liveHub,diagnostics);
  registerStatisticsRoutes(app,reader);
  registerObservationRoutes(app,reader,now,liveHub);
  registerHistoryRoute(app,reader,liveHub);
