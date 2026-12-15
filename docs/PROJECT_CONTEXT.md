@@ -1,6 +1,6 @@
 # Loučka Weather – kontext pro nový chat a AI agenty
 
-**15. 12. 2026 – stabilizace po auditu:** PR #243–254, #256–266, #268–270 integrovány; viz [CHANGELOG](../CHANGELOG.md). #267 browser tooling lockfile ověřit dle GitHub PR. Striktní DB/TLS/units policy a diagnostika opt-in, bulk SQL limit 1 aktivní + 12 čekajících, max. 3 s čekání. Produkční NO-GO do samostatné provozní akceptace grantů, TLS, firewallu, rollbacku a přesného DEV commitu. Syntetická CI měření nejsou důkaz výkonu skutečného archivu.
+**15. 12. 2026 – stabilizace po auditu:** PR #243–254, #256–279 integrovány po relevantním CI PASS; viz [CHANGELOG](../CHANGELOG.md). #193/#230/#242 dokončeny, skutečné Chrome/Safari ověřeny na dřívějších stabilních DEV revizích. Bulk SQL 1 aktivní + 12 čekajících, max. 3 s, dlouhá historie 1 scan/32 odběratelů; strict DB/TLS/units a monitoring opt-in, revision publisher pouze po potvrzeném datovém procesu. Produkční NO-GO do samostatné provozní akceptace grantů, TLS, jednotek, firewallu, rollbacku a přesného DEV commitu. Syntetické CI není výkon skutečného archivu.
 
 **29. 11. 2026 – rozšířená diagnostika (kandidát):** historie 6 bateriových kanálů, 24/168/720h časové pokrytí 8 čidel, hodinová osa a poslední mezery, Pearson r/n proti teplotě/RH. Zdrojem je read-only původní archiv GW3000, ne nezávislé měření dostupnosti RF. WS80 měření větru, ostatní signal/RSSI kanály; při chybějícím archivu neznámý stav, při NULL chybějící údaj. Jedna bounded 30d dávka/cache, surové bateriové jednotky neověřené. Bez změn DB/produkce, CI/DEV pending.
 
