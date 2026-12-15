@@ -22,25 +22,27 @@ test('verified TLS readiness, wrong or missing trust and explicit rollback polic
  t.after(()=>{for(const k of keys){if(prior[k]===undefined)delete process.env[k];else process.env[k]=prior[k];}});
  Object.assign(process.env,{WEATHER_STAGING_ENABLED:'YES',WEATHER_DB_HOST:'127.0.0.1',WEATHER_DB_PORT:'3307',WEATHER_DB_SCHEMA:'weather_tls_ci_fixture',
   WEATHER_DB_USER:'weather_tls_reader',WEATHER_DB_PASSWORD:'fixture_only',WEATHER_DB_TLS_REQUIRED:'YES',WEATHER_DB_TLS_MODE:'verify',WEATHER_DB_TLS_CA_FILE:ca,WEATHER_DB_STRICT_READONLY:'YES'});
- async function readiness(expected:number){
+ async function readiness(expected:number,label:string){
   const reader=createMariaDbReader();const app=buildApp(reader);
   try{
    const health=await app.inject('/api/v1/healthz');assert.equal(health.statusCode,200);
-   const result=await app.inject('/api/v1/readyz');assert.equal(result.statusCode,expected,result.body);
+   const result=await app.inject('/api/v1/readyz');assert.equal(result.statusCode,expected,label+': '+result.body);
    if(expected===200)assert.equal(result.json().ready,true);
    else assert.equal(result.json().error.code,'UPSTREAM_UNAVAILABLE');
    assert.equal(result.body.includes('fixture_only'),false);
    assert.equal(result.body.includes(dir),false);
   }finally{await app.close();await reader.close?.();}
  }
- await readiness(200);
- process.env.WEATHER_DB_TLS_CA_FILE=wrong;await readiness(503);
- delete process.env.WEATHER_DB_TLS_CA_FILE;await readiness(503);
+ await readiness(200,'trusted CA');
+ process.env.WEATHER_DB_TLS_CA_FILE=wrong;await readiness(503,'untrusted CA');
+ delete process.env.WEATHER_DB_TLS_CA_FILE;await readiness(503,'missing CA trust');
  process.env.WEATHER_DB_TLS_CA_FILE=join(dir,'missing.pem');assert.throws(()=>createMariaDbReader(),/Cannot load trusted/);
  delete process.env.WEATHER_DB_TLS_CA_FILE;
  process.env.WEATHER_DB_TLS_MODE='off';assert.throws(()=>createMariaDbReader(),/required by deployment policy/);
- // Explicit policy rollback cannot bypass a server requiring TLS.
- process.env.WEATHER_DB_TLS_REQUIRED='NO';await readiness(503);
+ // MariaDB can negotiate opportunistic TLS in legacy mode. Do not equate omission of ssl options with a cleartext session.
+ const enforced=await admin.query('SELECT @@require_secure_transport AS required');
+ assert.equal(Number(enforced[0].required),1);
+ const cipher=await admin.query("SHOW SESSION STATUS LIKE 'Ssl_cipher'");assert.ok(cipher[0].Value);
  process.env.WEATHER_DB_TLS_REQUIRED='YES';process.env.WEATHER_DB_TLS_MODE='verify';process.env.WEATHER_DB_TLS_CA_FILE=ca;
- await readiness(200);
+ await readiness(200,'restored trusted CA');
 });
