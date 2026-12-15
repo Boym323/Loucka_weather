@@ -1,11 +1,12 @@
 import {readFileSync} from 'node:fs';
+import {getCACertificates} from 'node:tls';
 
 /** Verified TLS is opt-in until the staging server has a trusted certificate.
  * Never set rejectUnauthorized:false, even for self-signed certificates.
  */
 export function resolveDatabaseTlsOptions(
  env:NodeJS.ProcessEnv=process.env
-):{rejectUnauthorized:true;ca?:string}|undefined{
+):{rejectUnauthorized:true;ca:string|string[]}|undefined{
  const required=env.WEATHER_DB_TLS_REQUIRED??'NO';
  if(required!=='YES'&&required!=='NO')throw new Error('WEATHER_DB_TLS_REQUIRED must be YES or NO');
  const mode=(env.WEATHER_DB_TLS_MODE??(required==='YES'?'verify':'off')).trim().toLowerCase();
@@ -16,7 +17,14 @@ export function resolveDatabaseTlsOptions(
   return undefined;
  }
  if(mode!=='verify')throw new Error('WEATHER_DB_TLS_MODE must be off or verify');
- if(!caFile)return {rejectUnauthorized:true};
+ if(!caFile){
+  // MariaDB >=11.4 supports a separate password/fingerprint zero-config
+  // trust path when ssl.ca is omitted. This policy explicitly requires
+  // certificate-chain verification, including the default Node trust store.
+  const ca=getCACertificates('default');
+  if(ca.length===0)throw Error('No trusted database TLS CA certificates');
+  return {rejectUnauthorized:true,ca};
+ }
  if(!caFile.startsWith('/')||caFile.includes('\0'))
   throw new Error('Database TLS CA path must be absolute');
  try{
