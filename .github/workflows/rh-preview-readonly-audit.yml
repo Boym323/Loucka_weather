@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Check Python syntax
         run: python3 -m py_compile deploy/lxc/audit-rh-preview.py deploy/lxc/audit-rh-2022-year.py deploy/lxc/rh-2022-evidence-brief.py deploy/lxc/tests/test_rh_preview_readonly_audit.py deploy/lxc/tests/test_rh_2022_full_year_audit.py deploy/lxc/tests/test_rh_2022_evidence_brief.py
       - name: Test offline time grid and safety contracts
