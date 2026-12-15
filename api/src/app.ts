@@ -17,12 +17,12 @@ import {registerSignalHistory} from './signal-history.js';
 import {registerSensorAnalysis} from './sensor-analysis.js';
 
 export function buildApp(reader:ArchiveReader,now:()=>Date=()=>new Date(),liveHub?:LiveHub,
- sourceFiles:ExtraSourceFiles={},devRhPreview?:DevRhPreview){
+ sourceFiles:ExtraSourceFiles={},devRhPreview?:DevRhPreview,diagnostics=createSafeDiagnostics()){
  const app=Fastify({logger:false,ajv:{customOptions:{removeAdditional:false,coerceTypes:false}}});
  const metadataCheckedAt=now().toISOString();
- const diagnostics=createSafeDiagnostics();
  app.addHook('onResponse',async(_req,reply)=>{
   if(reply.statusCode>=500)diagnostics.record('http_5xx');
+  diagnostics.observeHttp(reply.statusCode,reply.elapsedTime,liveHub?.subscriberCount??0);
  });
  app.setErrorHandler((err,req,reply)=>{
   const invalid=Boolean((err as {validation?:unknown}).validation);
