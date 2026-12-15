@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,writeFile,rename,symlink,unlink,rm} from 'node:fs/promises';
+import {mkdtemp,writeFile,rename,symlink,unlink,rm,stat,readdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {readArchiveRevisionMarker,configuredRevisionSource} from '../src/archive-revision-marker.js';
+import {readArchiveRevisionMarker,configuredRevisionSource,publishArchiveRevisionMarker} from '../src/archive-revision-marker.js';
 import {ArchiveObserver,LiveHub} from '../src/live.js';
 test('operator marker is bounded, validated and does not follow symlinks',async t=>{
  const folder=await mkdtemp(join(tmpdir(),'weather-revision-'));
@@ -32,4 +32,30 @@ test('explicit historical revision produces deduplicated reset without archive c
  marker=undefined;await tick();assert.equal(hub.historicalDataRevision,first);
  marker='r-2';await tick();assert.notEqual(hub.historicalDataRevision,first);
  assert.deepEqual(events,['reset','reset']);
+});
+
+test('operator publisher creates unique atomic revisions, rejects symlinks, and never modifies a target',async t=>{
+ const folder=await mkdtemp(join(tmpdir(),'weather-revision-publish-'));
+ t.after(()=>rm(folder,{recursive:true,force:true}));
+ const file=join(folder,'revision'),target=join(folder,'target');
+ await publishArchiveRevisionMarker(file);const first=await readArchiveRevisionMarker(file);assert.ok(first);
+ assert.equal((await stat(file)).mode&0o007,0);
+ await publishArchiveRevisionMarker(file);const second=await readArchiveRevisionMarker(file);assert.ok(second);assert.notEqual(first,second);
+ await writeFile(target,'untouched');await unlink(file);await symlink(target,file);
+ await assert.rejects(publishArchiveRevisionMarker(file),/Cannot publish/);
+ assert.equal(await readArchiveRevisionMarker(target),'untouched');
+ assert.deepEqual((await readdir(folder)).sort(),['revision','target']);
+});
+test('new observer after restart invalidates its revision; unchanged marker does not duplicate reset within a process',async t=>{
+ const folder=await mkdtemp(join(tmpdir(),'weather-revision-restart-'));
+ t.after(()=>rm(folder,{recursive:true,force:true}));
+ const marker=join(folder,'revision');await publishArchiveRevisionMarker(marker);
+ const reader={latest:async()=>null,history:async()=>[],ping:async()=>{},archiveWindow:async()=>[],archiveAfter:async()=>[]};
+ const observe=async()=>{
+  const hub=new LiveHub(),events:string[]=[];hub.subscribe(e=>events.push(String(e.eventType)));
+  const observer=new ArchiveObserver(reader,hub,()=>new Date('2026-11-02T12:00:00Z'),()=>readArchiveRevisionMarker(marker));
+  await observer.start();await observer.stop();await observer.start();await observer.stop();
+  assert.deepEqual(events,['reset']);return hub.historicalDataRevision;
+ };
+ assert.notEqual(await observe(),await observe());
 });
