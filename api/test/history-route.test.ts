@@ -1,4 +1,5 @@
 import {test} from 'node:test';
+import {get} from 'node:http';
 import assert from 'node:assert/strict';
 import Fastify from 'fastify';
 import {buildApp} from '../src/app.js';
@@ -117,4 +118,24 @@ test('identical long historical requests share one scan and independent response
  const [a,b]=await Promise.all([first,second]);
  assert.equal(a.statusCode,200,a.body);assert.equal(b.statusCode,200,b.body);
  assert.deepEqual(a.json(),b.json());assert.equal(a.headers.etag,b.headers.etag);assert.equal(scans,1);
+});
+
+test('real HTTP disconnect leaves a joined historical request alive and readiness responsive',{timeout:10000},async t=>{
+ let scans=0,release!:()=>void,entered!:()=>void,secondEntered!:()=>void,requests=0;
+ const blocker=new Promise<void>(r=>{release=r;}),firstRead=new Promise<void>(r=>{entered=r;}),secondHook=new Promise<void>(r=>{secondEntered=r;});
+ const app=buildApp({...reader,historyPage:async()=>{scans++;entered();await blocker;return [sample];}});
+ app.addHook('preHandler',async(req)=>{if(req.url.startsWith('/api/v1/history')&&++requests===2)secondEntered();});
+ const origin=await app.listen({host:'127.0.0.1',port:0});t.after(async()=>{release();await app.close();});
+ const url=origin+base.replace('1970-01-01T00:15:00Z','1970-02-02T00:00:00Z').replace('resolution=raw','resolution=hourly');
+ const controller=new AbortController();
+ const first=get(url,{signal:controller.signal},res=>res.resume());first.on('error',()=>{});
+ await firstRead;
+ const second=fetch(url).then(async response=>({status:response.status,body:await response.json()}));
+ await secondHook;
+ // The preHandler completes before the route joins; allow the server handler to run.
+ await new Promise(resolve=>setImmediate(resolve));
+ controller.abort();
+ const ready=await fetch(origin+'/api/v1/readyz');assert.equal(ready.status,200);await ready.text();
+ release();
+ const result=await second;assert.equal(result.status,200);assert.equal(result.body.resolution,'hourly');assert.equal(scans,1);
 });
