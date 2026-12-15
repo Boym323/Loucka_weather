@@ -11,7 +11,7 @@
     "start": "node dist/src/main.js",
     "qc:report": "node scripts/qc-report.mjs",
     "qc:batch": "node scripts/qc-batch.mjs",
-    "test": "npm run build && node --check scripts/read-only-query-plan.mjs && node --check scripts/staging-db-security-attestation.mjs && node --check scripts/climate-records-diagnostic.mjs && node --check scripts/climate-records-diagnostic-lib.mjs && node --test dist/test/*.test.js test/qc-*.test.mjs test/staging-db-security-attestation.test.mjs test/climate-records-diagnostic.test.mjs test/staging-climate-db-probe.test.mjs test/staging-daily-coverage-2025.test.mjs",
+    "test": "npm run build && node --check scripts/read-only-query-plan.mjs && node --check scripts/staging-db-security-attestation.mjs && node --check scripts/climate-records-diagnostic.mjs && node --check scripts/climate-records-diagnostic-lib.mjs && node --test dist/test/*.test.js test/qc-*.test.mjs test/staging-db-security-attestation.test.mjs test/climate-records-diagnostic.test.mjs test/staging-climate-db-probe.test.mjs test/staging-daily-coverage-2025.test.mjs test/observability-attestation.test.mjs",
     "qc:quality": "node scripts/qc-quality-overview.mjs",
     "qc:recover": "node scripts/qc-recover-candidates.mjs",
     "qc:rh-2022": "node scripts/qc-humidity-2022.mjs",
@@ -22,7 +22,8 @@
     "qc:rh-backup-inventory": "node scripts/qc-rh-backup-inventory.mjs",
     "qc:rh-backup-probe": "node scripts/qc-rh-backup-probe.mjs",
     "qc:rh-dev-preview": "node scripts/qc-rh-dev-preview-export.mjs",
-    "archive:publish-revision": "node dist/src/publish-archive-revision.js"
+    "archive:publish-revision": "node dist/src/publish-archive-revision.js",
+    "diagnostics:attest": "node scripts/staging-observability-attestation.mjs"
   },
   "dependencies": {
     "fastify": "5.12.8",
