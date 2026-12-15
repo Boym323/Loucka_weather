@@ -34,3 +34,19 @@ test('one shared caller abort does not terminate another caller',async()=>{
  finish(new Response('{"ok":true}',{status:200}));
  assert.deepEqual(await second,{ok:true});
 });
+
+test('deadline also bounds adapters that ignore abort and stalled JSON bodies',async()=>{
+ await assert.rejects(requestJson('/test',undefined,20,()=>new Promise(()=>{})),{name:'TimeoutError'});
+ const body=new ReadableStream({start(){}});
+ await assert.rejects(requestJson('/test',undefined,20,async()=>new Response(body)),{name:'TimeoutError'});
+});
+test('all supported transient status codes retry once and return the new response',async()=>{
+ await Promise.all([429,503,504].map(async status=>{
+  let calls=0;
+  const result=await requestJson('/test',undefined,5000,async()=>{
+   if(++calls===1)return new Response('',{status,headers:{'Retry-After':'0'}});
+   return new Response('{"ok":true}');
+  });
+  assert.equal(calls,2);assert.deepEqual(result,{ok:true});
+ }));
+});
