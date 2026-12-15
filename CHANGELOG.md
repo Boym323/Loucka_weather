@@ -1,6 +1,8 @@
 # Changelog
 
 ## 2026-12-15 – Omezená zátěž API a reprodukovatelné CI
+
+- Další integrace #272–279 PASS: sdílený history scan a skutečný HTTP disconnect; 45denní izolovaná syntetická MariaDB fixture 12 960 řádků / 3 stránky, p95 current+ready 11,32 ms (10 párů), RSS 107,10 MiB. Atomický operátorský revision publisher, mixed summary units fail-closed a parity 1/16/17, TLS verified s explicitními CA (bez MariaDB zero-config fingerprint fallbacku), skutečný Safari 27.2 decode/pause/seek PASS na DEV aa0d5038, redigovaný endpoint guard 117 public zdrojů/0 nálezů ve vymezeném rozsahu, lokální diagnostická atestace. #193/#230 uzavřeny; fyzický iPhone, field CWV, DB/TLS/units/marker/monitoring a historická QC zůstávají. Žádné skutečné DB/granty/korekce/PROD změny.
 - #263/#264 sloučeny po PASS. #266: jedna aktivní bulk SQL operace, 12 čekajících, max. 3 s čekání, druhý pool slot ponechán pro ostatní čtení. #268/#269: opt-in redigované HTTP, gateway/revision, bulk/pool/cache metriky. Izolovaná CI MariaDB regrese #269 (10 SELECT 1 vedle SLEEP): p95 2,39 ms, RSS procesu 75,13 MiB, nikoliv benchmark skutečného archivu. #270: offline inventura 11 workflows, 35 přesných SHA a explicitní read-only permissions, 170 testů PASS. #267: npm-generovaný lockfile Playwright/axe-core, stav finálního frontend CI a merge dle GitHub PR. Bez přímých zásahů do DB či produkce; ověření DEV konfigurace, reálné zátěže, markeru, TLS/grantů a monitoringu zůstává.
 
 ## 2026-12-14 – Stabilizace po statickém auditu
