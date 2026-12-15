@@ -21,7 +21,8 @@
     "qc:rh-readiness": "node scripts/qc-rh-readiness.mjs",
     "qc:rh-backup-inventory": "node scripts/qc-rh-backup-inventory.mjs",
     "qc:rh-backup-probe": "node scripts/qc-rh-backup-probe.mjs",
-    "qc:rh-dev-preview": "node scripts/qc-rh-dev-preview-export.mjs"
+    "qc:rh-dev-preview": "node scripts/qc-rh-dev-preview-export.mjs",
+    "archive:publish-revision": "node dist/src/publish-archive-revision.js"
   },
   "dependencies": {
     "fastify": "5.12.8",
