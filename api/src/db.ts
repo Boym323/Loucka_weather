@@ -1,4 +1,5 @@
 import mariadb from 'mariadb';
+import {BoundedQueryLane} from './bounded-query-lane.js';
 import {strictReadOnlyPolicy,assertStrictReadOnly} from './db-grant-policy.js';
 import {resolveDatabaseTlsOptions} from './db-tls.js';
 import {metricNames} from './metrics.js';
@@ -51,6 +52,10 @@ export function createMariaDbReader():ArchiveReader{
   connectionLimit:2,connectTimeout:3000,acquireTimeout:5000,queryTimeout:databaseQueryTimeout()
   ,...(ssl?{ssl}:{})
  });
+ // One bulk statement at a time leaves the second pool slot available for
+ // current/readiness and the central archive observer. No unbounded bulk queue.
+ const bulk=new BoundedQueryLane(12,3000);
+ const bulkQuery=(sql:string,params:unknown[])=>bulk.run(()=>pool.query(sql,params));
  const table='`'+schema+'`.`archive`';
  const summaryTable=(metric:Metric):string=>{
   // Wind vector aggregates live in archive_day_wind; scalar direction counts have their own tables.
@@ -118,7 +123,7 @@ export function createMariaDbReader():ArchiveReader{
      // Caller validates metric against generated allowlist. Never accept SQL identifiers from HTTP.
      const column='`'+metric+'`';
      await ensureReadOnly();
-     return await pool.query(`SELECT dateTime, usUnits, \`interval\`, ${column}
+     return await bulkQuery(`SELECT dateTime, usUnits, \`interval\`, ${column}
        FROM ${table} WHERE dateTime > ? AND dateTime <= ?
        ORDER BY dateTime ASC LIMIT ?`,
        [fromExclusive,toInclusive,limit]) as ArchiveRow[];
@@ -129,7 +134,7 @@ export function createMariaDbReader():ArchiveReader{
      await ensureReadOnly();
      const selected=[...new Set(selectedMetrics)];
      const selectedColumns=selected.map(metric=>'`'+metric+'`').join(', ');
-     return await pool.query(`SELECT dateTime, usUnits, \`interval\`, ${selectedColumns} FROM ${table}
+     return await bulkQuery(`SELECT dateTime, usUnits, \`interval\`, ${selectedColumns} FROM ${table}
        WHERE dateTime > ? AND dateTime <= ? ORDER BY dateTime ASC LIMIT ?`,
        [afterExclusive,toInclusive,limit]) as ArchiveRow[];
    },
@@ -151,7 +156,7 @@ export function createMariaDbReader():ArchiveReader{
           WHERE g.dateTime >= ? AND g.dateTime < ? ORDER BY g.dateTime ASC LIMIT ?`
        :`SELECT ${columns} FROM ${summaryTable(metric)}
           WHERE dateTime >= ? AND dateTime < ? ORDER BY dateTime ASC LIMIT ?`;
-     return (await pool.query(query,[fromInclusive,toExclusive,limit]) as Record<string,number|null>[]).map(row=>({
+     return (await bulkQuery(query,[fromInclusive,toExclusive,limit]) as Record<string,number|null>[]).map(row=>({
          dateTime:Number(row.dateTime),usUnits,
          min:row.min===undefined?null:row.min,mintime:row.mintime===undefined?null:row.mintime,
          max:row.max===undefined?null:row.max,maxtime:row.maxtime===undefined?null:row.maxtime,
@@ -185,7 +190,7 @@ export function createMariaDbReader():ArchiveReader{
       return [`COUNT(${field}) AS c${index}`,
        `MAX(CASE WHEN ${field} IS NOT NULL THEN dateTime ELSE NULL END) AS t${index}`];
      }).join(', ');
-     const rows=await pool.query(`SELECT ${columns} FROM ${table}
+     const rows=await bulkQuery(`SELECT ${columns} FROM ${table}
        WHERE dateTime > ? AND dateTime <= ?`,[fromExclusive,toInclusive]) as Record<string,unknown>[];
      const row=rows[0]??{};
      return names.map((metric,index)=>({
@@ -204,7 +209,7 @@ export function createMariaDbReader():ArchiveReader{
      const selected=diagnosticHistoryColumns.filter(c=>known.has(c));
      if(!selected.length)return {columns:[],rows:[]};
      const columns=selected.map(c=>'`'+c+'`').join(', ');
-     const rows=await pool.query(`SELECT dateTime, \`interval\`, ${columns} FROM ${table}
+     const rows=await bulkQuery(`SELECT dateTime, \`interval\`, ${columns} FROM ${table}
        WHERE dateTime > ? AND dateTime <= ? ORDER BY dateTime ASC LIMIT ?`,
        [fromExclusive,toInclusive,signalHistoryLimit+1]) as Record<string,number|null>[];
      if(rows.length>signalHistoryLimit)throw new Error('Signal history exceeds bounded row limit');
@@ -224,7 +229,7 @@ export function createMariaDbReader():ArchiveReader{
      const selected=analysisColumns.filter(c=>known.has(c));
      if(!selected.length)return {columns:[],rows:[]};
      const columns=selected.map(c=>'`'+c+'`').join(', ');
-     const rows=await pool.query(`SELECT dateTime, usUnits, \`interval\`, ${columns} FROM ${table}
+     const rows=await bulkQuery(`SELECT dateTime, usUnits, \`interval\`, ${columns} FROM ${table}
        WHERE dateTime > ? AND dateTime <= ? ORDER BY dateTime ASC LIMIT ?`,
        [fromExclusive,toInclusive,analysisRowLimit+1]) as Record<string,number|null>[];
      if(rows.length>analysisRowLimit)throw Error('Sensor analysis row limit exceeded');
@@ -269,7 +274,7 @@ export function createMariaDbReader():ArchiveReader{
    },
    async solarYear(startExclusive:number,endInclusive:number){
      await ensureReadOnly();
-     const rows=await pool.query(`SELECT COUNT(*) AS records,
+     const rows=await bulkQuery(`SELECT COUNT(*) AS records,
        SUM(CASE WHEN radiation BETWEEN 0 AND 1600 AND \`interval\` BETWEEN 1 AND 120 THEN 1 ELSE 0 END) AS validRecords,
        SUM(CASE WHEN radiation BETWEEN 0 AND 1600 AND \`interval\` BETWEEN 1 AND 120 THEN \`interval\` ELSE 0 END) AS validMinutes,
        SUM(CASE WHEN radiation BETWEEN 0 AND 1600 AND \`interval\` BETWEEN 1 AND 120 THEN radiation * \`interval\` ELSE 0 END) / 60000 AS energyKwhM2
@@ -290,6 +295,6 @@ export function createMariaDbReader():ArchiveReader{
      }
      await pool.query(`SELECT dateTime FROM ${table} ORDER BY dateTime DESC LIMIT 1`);
    },
-   async close():Promise<void>{await pool.end();}
+   async close():Promise<void>{bulk.close();await pool.end();}
  };
 }
