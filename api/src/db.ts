@@ -1,4 +1,5 @@
 import mariadb from 'mariadb';
+import {createSafeDiagnostics} from './safe-diagnostics.js';
 import {BoundedQueryLane} from './bounded-query-lane.js';
 import {strictReadOnlyPolicy,assertStrictReadOnly} from './db-grant-policy.js';
 import {resolveDatabaseTlsOptions} from './db-tls.js';
@@ -37,7 +38,7 @@ export function databaseQueryTimeout(env:NodeJS.ProcessEnv=process.env):number{
  if(!Number.isSafeInteger(value)||value<100||value>60000)throw new Error('Invalid database query timeout');
  return value;
 }
-export function createMariaDbReader():ArchiveReader{
+export function createMariaDbReader(diagnostics=createSafeDiagnostics()):ArchiveReader{
  if(process.env.WEATHER_STAGING_ENABLED!=='YES')throw new Error('Staging is not enabled');
  const schema=required('WEATHER_DB_SCHEMA');
  if(!/^[A-Za-z0-9_.-]{1,64}$/.test(schema))throw new Error('Unsafe database schema');
@@ -55,7 +56,19 @@ export function createMariaDbReader():ArchiveReader{
  // One bulk statement at a time leaves the second pool slot available for
  // current/readiness and the central archive observer. No unbounded bulk queue.
  const bulk=new BoundedQueryLane(12,3000);
- const bulkQuery=(sql:string,params:unknown[])=>bulk.run(()=>pool.query(sql,params));
+ const bulkQuery=async(sql:string,params:unknown[])=>{
+  const admitted=performance.now();let started:number|undefined,outcome:'ok'|'failed'|'rejected'='rejected';
+  try{
+   const result=await bulk.run(()=>{started=performance.now();return pool.query(sql,params);});
+   outcome='ok';return result;
+  }catch(error){if(started!==undefined)outcome='failed';throw error;}
+  finally{
+   const ended=performance.now();
+   try{diagnostics.observeBulk({outcome,waitMs:(started??ended)-admitted,elapsedMs:ended-admitted,
+    bulkRunning:bulk.running,bulkQueued:bulk.queued,poolActive:pool.activeConnections(),poolQueued:pool.taskQueueSize()});}
+   catch{/* Metrics must never mask the SQL outcome. */}
+  }
+ };
  const table='`'+schema+'`.`archive`';
  const summaryTable=(metric:Metric):string=>{
   // Wind vector aggregates live in archive_day_wind; scalar direction counts have their own tables.
