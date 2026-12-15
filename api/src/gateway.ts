@@ -2,6 +2,7 @@
  * Not enabled until GW3000_LIVE_ENABLED=YES is explicitly set on the staging API.
  */
 import {constants} from 'node:fs';
+import {createSafeDiagnostics} from './safe-diagnostics.js';
 import {open} from 'node:fs/promises';
 import {join} from 'node:path';
 import type {LiveHub} from './live.js';
@@ -86,25 +87,31 @@ export class GatewayObserver{
  private lastStamp='';
  private busy=false;
  private generation=0;
+ private failed=false;
  constructor(private readonly hub:LiveHub,
   private readonly file=join(process.env.LOUCKA_LIVE_DIR||'/var/lib/loucka-live','latest.json'),
-  private readonly now:()=>Date=()=>new Date()){}
+  private readonly now:()=>Date=()=>new Date(),
+  private readonly diagnostics=createSafeDiagnostics()){}
+ private failure(){this.failed=true;this.diagnostics.record('gateway_poll_failed');}
  async poll():Promise<void>{
   if(this.busy)return;this.busy=true;
   const generation=this.generation;
   try{
    const payload=await readSnapshot(this.file);
-   if(payload===null||generation!==this.generation)return;
+   if(generation!==this.generation)return;
+   if(payload===null){this.failure();return;}
    const snapshot=validatedSnapshot(JSON.parse(payload),this.now().getTime());
-   if(!snapshot)return;
+   if(!snapshot){this.failure();return;}
    const received=Date.parse(snapshot.receivedAt);
-   if(this.now().getTime()-received>LIVE_TTL_MS)return;
+   if(this.now().getTime()-received>LIVE_TTL_MS){this.failure();return;}
+   if(this.failed)this.diagnostics.record('gateway_poll_recovered');
+   this.failed=false;this.diagnostics.record('gateway_poll_ok');
    if(snapshot.receivedAt!==this.lastStamp){
     // The collector creates a new timestamp only for an authentic gateway upload.
     this.lastStamp=snapshot.receivedAt;
     this.hub.publishGateway(snapshot);
    }
-  }catch{/* Missing/corrupted file is an unavailable source, never a fake live reading. */}
+  }catch{if(generation===this.generation)this.failure();/* No exception or path is logged. */}
   finally{this.busy=false;}
  }
  start(){
