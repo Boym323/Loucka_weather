@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {SharedHistoryWork,HistoryBusyError} from './shared-history-work.js';
 import type {FastifyInstance} from 'fastify';
 import type {ArchiveReader,ArchiveRow} from './store.js';
 import type {LiveHub} from './live.js';
@@ -27,7 +28,7 @@ export function registerHistoryRoute(app:FastifyInstance,reader:ArchiveReader,li
  const historyBudgetMs=20000;
  // Keep one long raw-to-hourly scan per API instance; do not queue unbounded work.
  // Short history requests and non-history routes retain their existing behavior.
- let longHourlyInFlight=false;
+ const longHourly=new SharedHistoryWork<{points:ArchiveHistoryPoint[];valid:number;fingerprint:string}>();
  app.get<{Querystring:HistoryQuery}>('/api/v1/history',{
   schema:{querystring:{...commonQuery,required:['metric','from','to'],
    properties:{...commonQuery.properties,
@@ -99,6 +100,12 @@ export function registerHistoryRoute(app:FastifyInstance,reader:ArchiveReader,li
    const aggregation=policy.aggregation;
    const selectedMetrics:Metric[]=metric==='windDir'?['windSpeed','windDir']:
     metric==='windGustDir'?['windGust','windGustDir']:[metric];
+   const scan=async(signal?:AbortSignal)=>{
+   const scanStarted=monotonicNow();
+   const check=()=>{
+    if(signal){if(signal.aborted||monotonicNow()-scanStarted>=historyBudgetMs)throw Error('History scan budget exhausted');}
+    else budgetCheck();
+   };
    const buckets=new Map<number,HourBucket>(),digest=createHash('sha256');
    let cursor=start,scanned=0;
    const conflicted=new Set<number>();
@@ -109,18 +116,11 @@ export function registerHistoryRoute(app:FastifyInstance,reader:ArchiveReader,li
     for(let hour=Math.floor(Math.max(group.start,start)/3600)*3600;hour<Math.min(group.end,end);hour+=3600)
      conflicted.add(hour);
    });
-   const longScan=overRawRange;
-   if(longScan&&longHourlyInFlight){
-    reply.header('Retry-After','5');
-    return bad(reply,req.id,'UPSTREAM_UNAVAILABLE','Historical aggregation busy; retry',503);
-   }
-   if(longScan)longHourlyInFlight=true;
-   try{
     for(let page=0;page<300;page++){
-     budgetCheck();
+     check();
      const rows=reader.historyPage?await reader.historyPage(selectedMetrics,start,end,cursor,5000):
       await reader.history(metric,start,end,500001);
-     budgetCheck();
+     check();
      for(const row of rows){
       if(row.dateTime<=cursor||row.dateTime>end)throw new HistoryValidationError('Invalid archive ordering');
       const rowStart=rowIsValid(row);
@@ -130,20 +130,31 @@ export function registerHistoryRoute(app:FastifyInstance,reader:ArchiveReader,li
       cursor=row.dateTime;scanned++;
       if(scanned>500000)throw new Error('Hourly input row limit exceeded');
      }
-     budgetCheck();
+     check();
      if(!reader.historyPage||rows.length<5000)break;
      if(page===299)throw new Error('Hourly input paging limit exceeded');
     }
     groups.finish();
     const result=hourlyHistoryPoints(metric,aggregation,buckets,start,end,units,conflicted);
+    check();
+    return {points:result.points,valid:result.valid,fingerprint:digest.digest('hex').slice(0,20)};
+   };
+   const client=new AbortController();
+   const cancel=()=>client.abort();
+   req.raw.once('aborted',cancel);reply.raw.once('close',cancel);
+   try{
     budgetCheck();
-    return makeResponse('hourly',aggregation,result.points,result.valid,digest.digest('hex').slice(0,20));
+    const key=JSON.stringify([metric,start,end,units,revisionAtStart??null]);
+    const result=overRawRange?await longHourly.run(key,scan,client.signal,historyBudgetMs-(monotonicNow()-started)):await scan();
+    budgetCheck();
+    return makeResponse('hourly',aggregation,result.points,result.valid,result.fingerprint);
    }catch(error){
+    if(error instanceof HistoryBusyError){reply.header('Retry-After','5');return bad(reply,req.id,'UPSTREAM_UNAVAILABLE','Historical aggregation busy; retry',503);}
     const message=error instanceof Error?error.message:'';
     if(message.includes('limit exceeded'))return bad(reply,req.id,'LIMIT_EXCEEDED','Hourly archive scan exceeds its safety limit',422);
     return bad(reply,req.id,'UPSTREAM_UNAVAILABLE',historyValidationMessage(error,'Hourly archive unavailable or invalid'),503);
    }finally{
-    if(longScan)longHourlyInFlight=false;
+    req.raw.removeListener('aborted',cancel);reply.raw.removeListener('close',cancel);
    }
   }
   if(selectedResolution!=='daily')return bad(reply,req.id,'BAD_REQUEST','Unknown history resolution');

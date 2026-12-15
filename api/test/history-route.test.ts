@@ -67,7 +67,7 @@ test('long hourly scan rejects concurrent long work without blocking raw history
  const first=app.inject(long).then(response=>response);
  try{
   await started;
-  const busy=await app.inject(long);
+  const busy=await app.inject(long+'&units=us');
   assert.equal(busy.statusCode,503,busy.body);
   assert.equal(busy.headers['retry-after'],'5');
   assert.equal(busy.json().error.code,'UPSTREAM_UNAVAILABLE');
@@ -102,4 +102,19 @@ test('history budget stops paging and discards results after deadline; later req
  const recovered=await app.inject(long);
  assert.equal(recovered.statusCode,200,recovered.body);
  assert.equal(scans,2);
+});
+
+test('identical long historical requests share one scan and independent response ETags',async t=>{
+ let release!:()=>void,entered!:()=>void,scans=0;
+ const blocker=new Promise<void>(resolve=>{release=resolve;});
+ const beginning=new Promise<void>(resolve=>{entered=resolve;});
+ const app=buildApp({...reader,historyPage:async()=>{scans++;entered();await blocker;return [sample];}});
+ t.after(async()=>{release();await app.close();});
+ const url=base.replace('1970-01-01T00:15:00Z','1970-02-02T00:00:00Z').replace('resolution=raw','resolution=hourly');
+ const first=app.inject(url).then(x=>x);await beginning;
+ const second=app.inject(url).then(x=>x);
+ await new Promise(resolve=>setImmediate(resolve));release();
+ const [a,b]=await Promise.all([first,second]);
+ assert.equal(a.statusCode,200,a.body);assert.equal(b.statusCode,200,b.body);
+ assert.deepEqual(a.json(),b.json());assert.equal(a.headers.etag,b.headers.etag);assert.equal(scans,1);
 });
